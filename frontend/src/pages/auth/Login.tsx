@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
 import { CheckCircle2, Route } from "lucide-react";
+import type { EmployeeRole } from "../../types/auth.types";
 
 const Login = () => {
   const navigate = useNavigate();
@@ -10,12 +11,13 @@ const Login = () => {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [role, setRole] = useState<EmployeeRole>("employee");
 
   const handleLogin = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    login();
-    navigate("/dashboard");
+    login({ id: role === "employee" ? "EMP001" : "MGR001", name: role === "employee" ? "Pooja Malviya" : "Rajiv Sharma", email, role });
+    navigate(role === "employee" ? "/dashboard" : "/manager/dashboard");
   };
 
   return (
@@ -30,6 +32,7 @@ const Login = () => {
         <p>Sign in to continue to your field workspace.</p>
 
         <form onSubmit={handleLogin}>
+          <div className="role-switch"><button type="button" className={role === "employee" ? "active" : ""} onClick={() => setRole("employee")}>Employee</button><button type="button" className={role !== "employee" ? "active" : ""} onClick={() => setRole("manager")}>Manager / Admin</button></div>
           <label htmlFor="email">Email address</label>
 
           <input

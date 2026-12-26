@@ -1,10 +1,15 @@
+import { CalendarDays, CheckCircle2, Clock3, MapPin, Navigation, Plus, Route, Timer } from "lucide-react";
+import { Link } from "react-router-dom";
+import { PageHeader, StatCard, VisitStatus } from "../../components/ui";
+import { useVisitStore } from "../../store/visitStore";
+
+const formatTime = (time: string) => { const [hour, minute] = time.split(":").map(Number); const suffix = hour >= 12 ? "PM" : "AM"; return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${suffix}`; };
+
 const ScheduleSummary = () => {
-  return (
-    <div>
-      <h1>Schedule Summary</h1>
-      <p>Review your planned client visits.</p>
-    </div>
-  );
+  const schedule = useVisitStore((state) => state.schedule);
+  const completed = schedule.filter((visit) => visit.status === "completed").length;
+  const remaining = schedule.length - completed;
+  return <div><PageHeader eyebrow="Friday, 26 December 2026" title="Schedule summary" description="A complete view of today's planned route and visit progress." action={<><Link className="button-quiet" to="/schedule"><CalendarDays size={14} />Edit schedule</Link><Link className="button-primary" to="/schedule/add-client"><Plus size={14} />Add visit</Link></>} /><div className="stat-grid"><StatCard label="Total visits" value={schedule.length} hint="Planned for today" tone="blue" icon={<MapPin size={15} />} /><StatCard label="Completed" value={completed} hint={`${schedule.length ? Math.round((completed / schedule.length) * 100) : 0}% of schedule`} tone="lime" icon={<CheckCircle2 size={15} />} /><StatCard label="Remaining" value={remaining} hint="Visits to complete" tone="orange" icon={<Clock3 size={15} />} /><StatCard label="Estimated route" value="8h 30m" hint="09:00 AM – 05:30 PM" tone="teal" icon={<Route size={15} />} /></div><div className="content-grid"><section className="panel"><div className="panel-header"><div><h2>Planned route</h2><p>{schedule.length} stops · Sequence for today</p></div><Link className="panel-link" to="/visits/active"><Navigation size={13} /> Start journey</Link></div><div className="schedule-route">{schedule.map((visit, index) => <div className="route-stop" key={visit.id}><div className={`route-number ${visit.status === "completed" ? "route-number-done" : ""}`}>{visit.status === "completed" ? <CheckCircle2 size={14} /> : index + 1}</div>{index < schedule.length - 1 && <span className="route-line" />}<div className="route-stop-content"><div><h3>{visit.clientName}</h3><p><MapPin size={12} />{visit.address}</p></div><div className="route-stop-meta"><strong>{formatTime(visit.plannedTime)}</strong><VisitStatus status={visit.status} /></div><small>{visit.purpose}</small></div></div>)}</div></section><section className="panel"><div className="panel-header"><div><h2>Day at a glance</h2><p>Schedule health and timing</p></div></div><div className="schedule-facts"><div><span className="fact-icon fact-green"><CheckCircle2 size={16} /></span><span><strong>{completed} visits completed</strong><small>Keep the momentum going</small></span></div><div><span className="fact-icon fact-blue"><Timer size={16} /></span><span><strong>42 min average visit</strong><small>Based on recent activity</small></span></div><div><span className="fact-icon fact-orange"><Navigation size={16} /></span><span><strong>18.4 km estimated</strong><small>Across today's route</small></span></div></div><div className="schedule-tip"><strong>Route tip</strong><p>Follow the planned sequence to reduce travel time between client locations.</p></div><Link className="button-primary schedule-start" to="/visits/active"><Navigation size={15} />Start field activity</Link></section></div></div>;
 };
 
 export default ScheduleSummary;

@@ -21,6 +21,10 @@ import SyncStatus from "../pages/sync/SyncStatus";
 import MainLayout from "../layouts/MainLayout";
 import ProtectedRoute from "./ProtectedRoute";
 import NotFound from "../pages/NotFound";
+import ManagerLayout from "../layouts/ManagerLayout";
+import ManagerDashboard from "../pages/manager/ManagerDashboard";
+import { ManagerReports, ManagerSchedule, ManagerTeam, ManagerVisits } from "../pages/manager/ManagerPages";
+import ManagerLocation from "../pages/manager/ManagerLocation";
 
 const AppRoutes = () => {
   return (
@@ -31,7 +35,7 @@ const AppRoutes = () => {
         <Route path="/login" element={<Login />} />
 
         {/* Protected Routes */}
-        <Route element={<ProtectedRoute />}>
+        <Route element={<ProtectedRoute roles={["employee"]} />}>
           <Route element={<MainLayout />}>
 
             <Route
@@ -79,6 +83,17 @@ const AppRoutes = () => {
               element={<SyncStatus />}
             />
 
+          </Route>
+        </Route>
+
+        <Route element={<ProtectedRoute roles={["manager", "admin"]} />}>
+          <Route element={<ManagerLayout />}>
+            <Route path="/manager/dashboard" element={<ManagerDashboard />} />
+            <Route path="/manager/team" element={<ManagerTeam />} />
+            <Route path="/manager/location" element={<ManagerLocation />} />
+            <Route path="/manager/visits" element={<ManagerVisits />} />
+            <Route path="/manager/schedule" element={<ManagerSchedule />} />
+            <Route path="/manager/reports" element={<ManagerReports />} />
           </Route>
         </Route>
 

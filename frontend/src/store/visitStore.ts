@@ -37,6 +37,7 @@ const sampleSchedule: ScheduleClient[] = [
   { id: "VIS-002", clientName: "Kavya Retail Store", address: "MG Road, Vijay Nagar", plannedTime: "11:30", purpose: "Order discussion", status: "scheduled" },
   { id: "VIS-003", clientName: "Sharma Distributors", address: "Scheme No. 54, Indore", plannedTime: "14:00", purpose: "New account visit", status: "scheduled" },
   { id: "VIS-004", clientName: "Narmada Traders", address: "Rau Main Road, Indore", plannedTime: "16:30", purpose: "Payment collection", status: "scheduled" },
+  { id: "VIS-005", clientName: "Crescent Wholesale", address: "Bhawarkua, Indore", plannedTime: "18:00", purpose: "Relationship meeting", status: "scheduled" },
 ];
 
 export const useVisitStore = create<VisitState>()(
