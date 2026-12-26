@@ -1,5 +1,6 @@
 export type VisitStatus =
   | "scheduled"
+  | "traveling"
   | "reached"
   | "meeting"
   | "completed";
@@ -18,4 +19,5 @@ export interface FieldActivity {
   startTime: string | null;
   endTime: string | null;
   currentClientId: string | null;
+  returnReached: boolean;
 }

@@ -1,10 +1,5 @@
-const SyncStatus = () => {
-  return (
-    <div>
-      <h1>Sync Status</h1>
-      <p>View pending and synchronized records.</p>
-    </div>
-  );
-};
+import { CheckCircle2, Cloud, RefreshCw } from "lucide-react";
+import { PageHeader, StatCard } from "../../components/ui";
+const SyncStatus = () => <div><PageHeader eyebrow="System status" title="Sync centre" description="Your field data stays safe, online or offline." action={<button className="button-primary"><RefreshCw size={14} />Sync now</button>} /><div className="stat-grid"><StatCard label="Sync status" value="Up to date" hint="Last synced just now" tone="lime" icon={<CheckCircle2 size={15} />} /><StatCard label="Pending records" value="0" hint="Nothing waiting" tone="blue" icon={<Cloud size={15} />} /></div><section className="panel"><div className="panel-header"><div><h2>Connection health</h2><p>Everything is working as expected</p></div><span className="status status-completed">Connected</span></div><div className="notice" style={{ marginTop: 8 }}><span><CheckCircle2 size={16} /></span><div><strong>All records are synced</strong>Your schedule, visit activity and notes are backed up securely.</div></div><div className="visit-list"><div className="visit-row"><span className="visit-time">Just now</span><span><p className="client-name">Visit activity</p><small className="client-address">No pending changes</small></span><span className="status status-completed">Complete</span></div><div className="visit-row"><span className="visit-time">Just now</span><span><p className="client-name">Daily schedule</p><small className="client-address">No pending changes</small></span><span className="status status-completed">Complete</span></div></div></section></div>;
 
 export default SyncStatus;

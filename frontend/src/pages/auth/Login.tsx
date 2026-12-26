@@ -1,7 +1,8 @@
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
+import { CheckCircle2, Route } from "lucide-react";
 
 const Login = () => {
   const navigate = useNavigate();
@@ -10,7 +11,7 @@ const Login = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
-  const handleLogin = (e) => {
+  const handleLogin = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     login();
@@ -19,36 +20,41 @@ const Login = () => {
 
   return (
     <div className="login-container">
-      <div className="login-card">
-        <h1>Field Visit Tracking</h1>
-        <p>Employee Login</p>
+      <section className="login-showcase">
+        <div className="login-brand"><Route size={19} />field<span>flow</span></div>
+        <div className="login-copy"><p className="eyebrow">Field operations, simplified</p><h2>Every visit.<br />Right on track.</h2><p>Plan your day, stay connected with clients, and keep your field work moving — even when you are offline.</p></div>
+        <div className="login-feature"><span><CheckCircle2 size={16} /></span> Your field day, all in one place</div>
+      </section>
+      <div className="login-card-wrap"><div className="login-card">
+        <p className="eyebrow">Employee portal</p><h1>Welcome back</h1>
+        <p>Sign in to continue to your field workspace.</p>
 
         <form onSubmit={handleLogin}>
-          <label>Email Address</label>
+          <label htmlFor="email">Email address</label>
 
           <input
             type="email"
-            placeholder="Enter your email"
+            id="email" placeholder="you@company.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
           />
 
-          <label>Password</label>
+          <label htmlFor="password">Password</label>
 
           <input
             type="password"
-            placeholder="Enter password"
+            id="password" placeholder="Enter your password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
           />
 
           <button type="submit">
-            Login
+            Sign in
           </button>
-        </form>
-      </div>
+        </form><p className="login-help">Demo workspace · Use any email and password</p>
+      </div></div>
     </div>
   );
 };

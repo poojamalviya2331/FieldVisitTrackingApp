@@ -1,10 +1,5 @@
-const DailySummary = () => {
-  return (
-    <div>
-      <h1>Daily Summary</h1>
-      <p>View your daily field activity summary.</p>
-    </div>
-  );
-};
+import { Download, TrendingUp } from "lucide-react";
+import { PageHeader, StatCard } from "../../components/ui";
+const DailySummary = () => <div><PageHeader eyebrow="Insights" title="Daily summary" description="A quick read on your field performance today." action={<button className="button-quiet"><Download size={14} />Export report</button>} /><div className="stat-grid"><StatCard label="Visits completed" value="2" hint="of 4 planned" tone="lime" icon={<TrendingUp size={15} />} /><StatCard label="Distance covered" value="18.4 km" hint="Across 2 stops" tone="blue" /><StatCard label="Avg. visit time" value="42 min" hint="+4 min from yesterday" tone="orange" /><StatCard label="Collection value" value="₹24,800" hint="Today's total" tone="teal" /></div><div className="content-grid"><section className="panel"><div className="panel-header"><div><h2>Visits this week</h2><p>Completed vs planned visits</p></div></div><div className="summary-chart">{[[3,4,"Mon"],[4,4,"Tue"],[2,3,"Wed"],[3,4,"Thu"],[2,4,"Fri"]].map(([done, planned, day]) => <div className="chart-bar-wrap" key={String(day)}><div className="chart-bar" style={{ height: `${Number(done) * 20}%` }} /><div className="chart-bar muted" style={{ height: `${Number(planned) * 12}%` }} /><small>{day}</small></div>)}</div><div className="summary-key"><span><i />Completed</span><span><i className="muted" />Planned</span></div></section><section className="panel"><div className="panel-header"><div><h2>Today's notes</h2><p>Activity highlights</p></div></div><div className="notice" style={{ marginTop: 8 }}><span>✦</span><div><strong>Strong start</strong>You've completed 50% of today's planned visits before noon.</div></div><div className="notice"><span>↗</span><div><strong>Keep moving</strong>Two client visits are still scheduled for this afternoon.</div></div></section></div></div>;
 
 export default DailySummary;
