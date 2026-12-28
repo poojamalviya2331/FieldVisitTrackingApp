@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
-import { BarChart3, CalendarDays, LayoutDashboard, LogOut, MapPin, Menu, Navigation, RefreshCw, Route, X } from "lucide-react";
+import { BarChart3, CalendarDays, FileText, LayoutDashboard, LogOut, Menu, Navigation, RefreshCw, Route, X } from "lucide-react";
 import { useState } from "react";
 
 const MainLayout = () => {
@@ -24,9 +24,9 @@ const MainLayout = () => {
         <div className="brand"><span className="brand-mark"><Route size={19} /></span><span>field<span>flow</span></span></div>
         <nav onClick={closeMenu}>
           <NavLink to="/dashboard"><LayoutDashboard size={18} />Overview</NavLink>
-          <NavLink to="/schedule" end className={() => modalFrom === "/schedule" || (location.pathname === "/schedule" && !modalFrom) ? "active" : ""}><CalendarDays size={18} />Daily schedule</NavLink>
-          <NavLink to="/visits" end><MapPin size={18} />Visit tracking</NavLink>
+          <NavLink to="/schedule" end className={() => modalFrom === "/schedule" || (location.pathname === "/schedule" && !modalFrom) ? "active" : ""}><CalendarDays size={18} />Visit Schedule</NavLink>
           <NavLink to="/visits/active" className={() => modalFrom === "/visits/active" || (location.pathname === "/visits/active" && !modalFrom) ? "active" : ""}><Navigation size={18} />Active journey</NavLink>
+          <NavLink to="/visits/notes"><FileText size={18} />Visit notes</NavLink>
           <NavLink to="/summary"><BarChart3 size={18} />Daily summary</NavLink>
           <NavLink to="/sync-status"><RefreshCw size={18} />Sync centre</NavLink>
         </nav>

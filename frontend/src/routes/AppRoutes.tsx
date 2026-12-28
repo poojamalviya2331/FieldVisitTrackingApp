@@ -14,8 +14,10 @@ import ScheduleSummary from "../pages/schedule/ScheduleSummary";
 
 import VisitTracking from "../pages/visits/VisitTracking";
 import ActiveJourney from "../pages/visits/ActiveJourney";
+import VisitNotes from "../pages/visits/VisitNotes";
 
 import DailySummary from "../pages/summary/DailySummary";
+import MeetingReport from "../pages/summary/MeetingReport";
 import SyncStatus from "../pages/sync/SyncStatus";
 
 import MainLayout from "../layouts/MainLayout";
@@ -74,8 +76,18 @@ const AppRoutes = () => {
             />
 
             <Route
+              path="/visits/notes"
+              element={<VisitNotes />}
+            />
+
+            <Route
               path="/summary"
               element={<DailySummary />}
+            />
+
+            <Route
+              path="/summary/report/:noteId"
+              element={<MeetingReport />}
             />
 
             <Route
