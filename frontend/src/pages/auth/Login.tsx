@@ -33,8 +33,7 @@ const Login = () => {
         <div className="login-feature"><span><CheckCircle2 size={16} /></span> Your field day, all in one place</div>
       </section>
       <div className="login-card-wrap"><div className="login-card">
-        <p className="eyebrow">Employee portal</p><h1>Welcome back</h1>
-        <p>Sign in to continue to your field workspace.</p>
+        <h1>Welcome back</h1>
 
         <form onSubmit={handleLogin}>
           <div className="role-switch"><button type="button" className={role === "employee" ? "active" : ""} onClick={() => setRole("employee")}>Employee</button><button type="button" className={role !== "employee" ? "active" : ""} onClick={() => setRole("manager")}>Manager / Admin</button></div>
