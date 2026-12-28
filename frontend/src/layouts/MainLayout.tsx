@@ -25,7 +25,7 @@ const MainLayout = () => {
         <nav onClick={closeMenu}>
           <NavLink to="/dashboard"><LayoutDashboard size={18} />Overview</NavLink>
           <NavLink to="/schedule" end className={() => modalFrom === "/schedule" || (location.pathname === "/schedule" && !modalFrom) ? "active" : ""}><CalendarDays size={18} />Daily schedule</NavLink>
-          <NavLink to="/visits"><MapPin size={18} />Visit tracking</NavLink>
+          <NavLink to="/visits" end><MapPin size={18} />Visit tracking</NavLink>
           <NavLink to="/visits/active" className={() => modalFrom === "/visits/active" || (location.pathname === "/visits/active" && !modalFrom) ? "active" : ""}><Navigation size={18} />Active journey</NavLink>
           <NavLink to="/summary"><BarChart3 size={18} />Daily summary</NavLink>
           <NavLink to="/sync-status"><RefreshCw size={18} />Sync centre</NavLink>

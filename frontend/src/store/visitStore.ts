@@ -9,8 +9,10 @@ import type {
 interface VisitState {
   schedule: ScheduleClient[];
   fieldActivity: FieldActivity;
+  dailyNotes: string[];
 
   addClient: (client: ScheduleClient) => void;
+  updateClient: (id: string, client: Partial<ScheduleClient>) => void;
   removeClient: (id: string) => void;
   updateClientStatus: (
     id: string,
@@ -21,6 +23,7 @@ interface VisitState {
   endFieldActivity: () => void;
   setCurrentClient: (id: string | null) => void;
   markReturnReached: () => void;
+  addDailyNote: (note: string) => void;
   resetDailyData: () => void;
 }
 
@@ -45,10 +48,16 @@ export const useVisitStore = create<VisitState>()(
     (set) => ({
       schedule: sampleSchedule,
       fieldActivity: initialActivity,
+      dailyNotes: [],
 
       addClient: (client) =>
         set((state) => ({
           schedule: [...state.schedule, client],
+        })),
+
+      updateClient: (id, client) =>
+        set((state) => ({
+          schedule: state.schedule.map((item) => item.id === id ? { ...item, ...client } : item),
         })),
 
       removeClient: (id) =>
@@ -102,10 +111,14 @@ export const useVisitStore = create<VisitState>()(
           fieldActivity: { ...state.fieldActivity, returnReached: true },
         })),
 
+      addDailyNote: (note) =>
+        set((state) => ({ dailyNotes: note.trim() ? [...state.dailyNotes, note.trim()] : state.dailyNotes })),
+
       resetDailyData: () =>
         set({
           schedule: [],
           fieldActivity: initialActivity,
+          dailyNotes: [],
         }),
     }),
     {
