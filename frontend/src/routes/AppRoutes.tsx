@@ -19,6 +19,7 @@ import VisitNotes from "../pages/visits/VisitNotes";
 import DailySummary from "../pages/summary/DailySummary";
 import MeetingReport from "../pages/summary/MeetingReport";
 import SyncStatus from "../pages/sync/SyncStatus";
+import Tasks from "../pages/tasks/Tasks";
 
 import MainLayout from "../layouts/MainLayout";
 import ProtectedRoute from "./ProtectedRoute";
@@ -93,6 +94,11 @@ const AppRoutes = () => {
             <Route
               path="/sync-status"
               element={<SyncStatus />}
+            />
+
+            <Route
+              path="/tasks"
+              element={<Tasks />}
             />
 
           </Route>
