@@ -52,12 +52,10 @@ export interface VisitNote {
   challenges: string;
   productsDiscussed: string;
   outcome: string;
+  requiredActions: string[];
   followUpDate: string;
   followUpTime: string;
   nextAction: string;
-  followUpDiscussion: string;
-  employeeRemarks: string;
-  pendingWork: string;
   additionalContacts: VisitNoteContact[];
   attachments: string[];
   attachmentFiles: VisitAttachment[];
