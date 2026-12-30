@@ -1,69 +1,22 @@
-
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import { createUserWithEmailAndPassword, sendEmailVerification, signInWithEmailAndPassword } from "firebase/auth";
+import { ArrowLeft, CheckCircle2, MailCheck, RefreshCw, Route } from "lucide-react";
 import { useAuthStore } from "../../store/authStore";
-import { CheckCircle2, Route } from "lucide-react";
+import { firebaseAuth, isFirebaseConfigured } from "../../services/firebase";
 import type { EmployeeRole } from "../../types/auth.types";
-import { ValidationModal } from "../../components/ValidationModal";
+
+const firebaseMessage = (error: unknown) => { const code = (error as { code?: string })?.code; if (code === "auth/invalid-credential" || code === "auth/user-not-found" || code === "auth/wrong-password") return "This email/password is not registered in Firebase. Use Sign in for an existing account or Create account for a new one."; if (code === "auth/email-already-in-use") return "This email already has an account. Click Sign in above."; if (code === "auth/weak-password") return "Password must be at least 6 characters."; if (code === "auth/invalid-email") return "Enter a valid email address."; return "Unable to complete authentication. Please try again."; };
 
 const Login = () => {
-  const navigate = useNavigate();
-  const login = useAuthStore((state) => state.login);
-
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [role, setRole] = useState<EmployeeRole>("employee");
-  const [validationMessages, setValidationMessages] = useState<string[]>([]);
-
-  const handleLogin = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-
-    const missingFields = [!email.trim() && "Email address", !password && "Password"].filter(Boolean);
-    if (missingFields.length) { setValidationMessages(missingFields.map((field) => `Enter ${field}`)); return; }
-
-    login({ id: role === "employee" ? "EMP001" : "MGR001", name: role === "employee" ? "Pooja Malviya" : "Rajiv Sharma", email, role });
-    navigate(role === "employee" ? "/dashboard" : "/manager/dashboard");
-  };
-
-  return (
-    <div className="login-container">
-      <section className="login-showcase">
-        <div className="login-brand"><Route size={19} />field<span>flow</span></div>
-        <div className="login-copy"><p className="eyebrow">Field operations, simplified</p><h2>Every visit.<br />Right on track.</h2><p>Plan your day, stay connected with clients, and keep your field work moving — even when you are offline.</p></div>
-        <div className="login-feature"><span><CheckCircle2 size={16} /></span> Your field day, all in one place</div>
-      </section>
-      <div className="login-card-wrap"><div className="login-card">
-        <h1>Welcome back</h1>
-
-        <form onSubmit={handleLogin}>
-          <div className="role-switch"><button type="button" className={role === "employee" ? "active" : ""} onClick={() => setRole("employee")}>Employee</button><button type="button" className={role !== "employee" ? "active" : ""} onClick={() => setRole("manager")}>Manager / Admin</button></div>
-          <label htmlFor="email">Email address<span className="required-mark">*</span></label>
-
-          <input
-            type="email"
-            id="email" placeholder="you@company.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-
-          <label htmlFor="password">Password<span className="required-mark">*</span></label>
-
-          <input
-            type="password"
-            id="password" placeholder="Enter your password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-
-          <button type="submit">
-            Sign in
-          </button>
-        </form><p className="login-help">Demo workspace · Use any email and password</p>
-    </div></div>{validationMessages.length > 0 && <ValidationModal messages={validationMessages} onClose={() => setValidationMessages([])} />}
-    </div>
-  );
+  const navigate = useNavigate(); const login = useAuthStore((state) => state.login);
+  const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [role, setRole] = useState<EmployeeRole>("employee"); const [isRegistering, setIsRegistering] = useState(false); const [verificationSent, setVerificationSent] = useState(false); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [loading, setLoading] = useState(false);
+  const setMode = (registering: boolean) => { setIsRegistering(registering); setError(""); setMessage(""); };
+  const sendVerification = async (user: Parameters<typeof sendEmailVerification>[0]) => { await sendEmailVerification(user, { url: `${window.location.origin}/verify-email`, handleCodeInApp: true }); setVerificationSent(true); };
+  const handleAuth = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); setError(""); setMessage(""); if (!firebaseAuth || !isFirebaseConfigured) { setError("Firebase is not configured. Add the VITE_FIREBASE_* values to your .env file."); return; } if (!email.trim() || !password) { setError("Enter your email address and password."); return; } setLoading(true); try { const credential = isRegistering ? await createUserWithEmailAndPassword(firebaseAuth, email.trim(), password) : await signInWithEmailAndPassword(firebaseAuth, email.trim(), password); if (!credential.user.emailVerified) { await sendVerification(credential.user); return; } login({ id: credential.user.uid, name: credential.user.email?.split("@")[0] || "User", email: credential.user.email || email, role }); navigate(role === "employee" ? "/dashboard" : "/manager/dashboard"); } catch (authError) { if ((authError as { code?: string }).code === "auth/email-already-in-use") setIsRegistering(false); setError(firebaseMessage(authError)); } finally { setLoading(false); } };
+  const resendVerification = async () => { setError(""); setMessage(""); if (!firebaseAuth || !email.trim() || !password) { setError("Enter your email and password first."); return; } setLoading(true); try { const currentUser = firebaseAuth.currentUser; if (currentUser && currentUser.email === email.trim()) { if (currentUser.emailVerified) { setVerificationSent(false); setMessage("Email is already verified. You can sign in now."); return; } await sendVerification(currentUser); } else { const credential = await signInWithEmailAndPassword(firebaseAuth, email.trim(), password); if (credential.user.emailVerified) { setVerificationSent(false); setMessage("Email is already verified. You can sign in now."); return; } await sendVerification(credential.user); } } catch (authError) { setError(firebaseMessage(authError)); } finally { setLoading(false); } };
+  const verificationView = <div className="verification-view"><div className="verification-icon"><MailCheck size={30} /></div><p className="eyebrow">One last step</p><h1>Check your inbox</h1><p className="verification-copy">We sent a verification link to</p><strong className="verification-email">{email}</strong><p className="verification-copy">Click the link in that email to activate your account. You can then return here and sign in.</p><button type="button" className="verification-resend" onClick={resendVerification} disabled={loading}><RefreshCw size={15} />{loading ? "Sending..." : "Resend verification email"}</button><button type="button" className="verification-back" onClick={() => { setVerificationSent(false); setError(""); setMessage(""); }}><ArrowLeft size={15} />Back to sign in</button><div className="verification-hint"><CheckCircle2 size={15} />Check your spam or promotions folder if you do not see it.</div>{error && <p className="auth-feedback error">{error}</p>}</div>;
+  return <div className="login-container"><section className="login-showcase"><div className="login-brand"><Route size={19} />field<span>flow</span></div><div className="login-copy"><p className="eyebrow">Field operations, simplified</p><h2>Every visit.<br />Right on track.</h2><p>Plan your day, stay connected with clients, and keep your field work moving — even when you are offline.</p></div><div className="login-feature"><span><CheckCircle2 size={16} /></span>Your field day, all in one place</div></section><div className="login-card-wrap"><div className="login-card">{verificationSent ? verificationView : <><div className="login-card-title"><MailCheck size={22} /><span><small>Secure access</small><h1>{isRegistering ? "Create your account" : "Welcome back"}</h1></span></div><p>{isRegistering ? "Create a new account and verify your email." : "Sign in with your verified email address."}</p><div className="auth-mode-switch"><button type="button" className={!isRegistering ? "active" : ""} onClick={() => setMode(false)}>Sign in</button><button type="button" className={isRegistering ? "active" : ""} onClick={() => setMode(true)}>Create account</button></div><form onSubmit={handleAuth}><div className="role-switch"><button type="button" className={role === "employee" ? "active" : ""} onClick={() => setRole("employee")}>Employee</button><button type="button" className={role !== "employee" ? "active" : ""} onClick={() => setRole("manager")}>Manager / Admin</button></div><label htmlFor="email">Email address<span className="required-mark">*</span></label><input type="email" id="email" placeholder="you@company.com" value={email} onChange={(event) => setEmail(event.target.value)} required /><label htmlFor="password">Password<span className="required-mark">*</span></label><input type="password" id="password" placeholder="Minimum 6 characters" value={password} onChange={(event) => setPassword(event.target.value)} minLength={6} required /><button type="submit" disabled={loading}>{loading ? "Please wait..." : isRegistering ? "Create account" : "Sign in"}</button>{error && <p className="auth-feedback error">{error}</p>}{message && <p className="auth-feedback success">{message}</p>}</form>{!isRegistering && <button type="button" className="resend-link" onClick={resendVerification}>Resend verification email</button>}</>}</div></div></div>;
 };
 
 export default Login;

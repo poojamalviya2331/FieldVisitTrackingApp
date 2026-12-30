@@ -6,6 +6,7 @@ import {
 } from "react-router-dom";
 
 import Login from "../pages/auth/Login";
+import VerifyEmail from "../pages/auth/VerifyEmail";
 import Dashboard from "../pages/dashboard/Dashboard";
 
 import DailySchedule from "../pages/schedule/DailySchedule";
@@ -36,6 +37,7 @@ const AppRoutes = () => {
 
         {/* Public Routes */}
         <Route path="/login" element={<Login />} />
+        <Route path="/verify-email" element={<VerifyEmail />} />
 
         {/* Protected Routes */}
         <Route element={<ProtectedRoute roles={["employee"]} />}>

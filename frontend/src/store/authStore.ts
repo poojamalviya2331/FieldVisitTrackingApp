@@ -7,6 +7,7 @@ interface AuthState {
   user: Employee | null;
 
   login: (user?: Employee) => void;
+  setUser: (user: Employee) => void;
   logout: () => void;
 }
 
@@ -28,6 +29,9 @@ export const useAuthStore = create<AuthState>()(
           isAuthenticated: true,
           user: user ?? demoEmployee,
         }),
+
+      setUser: (user) =>
+        set({ isAuthenticated: true, user }),
 
       logout: () =>
         set({
