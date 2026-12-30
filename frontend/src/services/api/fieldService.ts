@@ -1,4 +1,4 @@
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where, type DocumentData, type Query } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, where, type DocumentData, type Query } from "firebase/firestore";
 import { firebaseAuth, firestore } from "../firebase";
 import type { ScheduleClient, VisitNote, FieldActivity, VisitStatus } from "../../types/visit.types";
 import type { EmployeeDirectoryEntry, EmployeeTask } from "../../types/task.types";
@@ -10,8 +10,8 @@ const all = async <T>(name: string, filters: Array<[string, "==", unknown]> = []
 export const fieldService = {
   listVisits: async (date?: string) => (await all<ScheduleClient>("visits", [["employeeId", "==", uid()]] )).filter((visit) => !date || visit.visitDate === date).sort((a, b) => `${a.visitDate}${a.plannedTime}`.localeCompare(`${b.visitDate}${b.plannedTime}`)),
   listAllVisits: async () => all<ScheduleClient>("visits"),
-  createVisit: async (visit: Omit<ScheduleClient, "id" | "status">) => { const created = { ...visit, status: "scheduled" as const, employeeId: uid() }; const result = await addDoc(collection(firestore, "visits"), created); return { ...created, id: result.id }; },
-  updateVisit: async (id: string, visit: Partial<ScheduleClient>) => { await updateDoc(doc(firestore, "visits", id), visit); return { ...(await fieldService.getVisit(id)) }; },
+  createVisit: async (visit: ScheduleClient) => { const { id, ...details } = visit; const created = { ...details, status: "scheduled" as const, employeeId: uid() }; const visitRef = id ? doc(firestore, "visits", id) : doc(collection(firestore, "visits")); await setDoc(visitRef, created); return { ...created, id: visitRef.id }; },
+  updateVisit: async (id: string, visit: Partial<ScheduleClient>) => { const employeeId = uid(); await setDoc(doc(firestore, "visits", id), { ...visit, employeeId }, { merge: true }); return { ...(await fieldService.getVisit(id)) }; },
   getVisit: async (id: string) => read<ScheduleClient>((await getDoc(doc(firestore, "visits", id))) as never),
   deleteVisit: async (id: string) => deleteDoc(doc(firestore, "visits", id)),
   updateVisitStatus: async (id: string, status: VisitStatus) => fieldService.updateVisit(id, { status }),

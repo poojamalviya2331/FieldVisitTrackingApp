@@ -1,5 +1,6 @@
 import { getAuth, type Auth } from "firebase/auth";
-import { getFirestore, type Firestore } from "firebase/firestore";
+import { initializeFirestore, type Firestore } from "firebase/firestore";
+import { getFunctions, type Functions } from "firebase/functions";
 import { initializeApp } from "firebase/app";
 
 const firebaseConfig = {
@@ -14,4 +15,7 @@ const firebaseConfig = {
 export const isFirebaseConfigured = true;
 const firebaseApp = initializeApp(firebaseConfig);
 export const firebaseAuth: Auth = getAuth(firebaseApp);
-export const firestore: Firestore = getFirestore(firebaseApp);
+export const firestore: Firestore = initializeFirestore(firebaseApp, {
+  experimentalForceLongPolling: true,
+});
+export const firebaseFunctions: Functions = getFunctions(firebaseApp, "us-central1");

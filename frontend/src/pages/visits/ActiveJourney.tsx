@@ -27,7 +27,7 @@ const ActiveJourney = () => {
 
   useEffect(() => { if (activity.isActive && !activity.currentClientId && current) setCurrentClient(current.id); }, [activity.isActive, activity.currentClientId, current, setCurrentClient]);
   const nextAction: Record<string, { label: string; icon: ReactNode; next: VisitState }> = { scheduled: { label: "Start travel", icon: <Navigation size={15} />, next: "traveling" }, traveling: { label: "Client reached", icon: <MapPin size={15} />, next: "reached" }, reached: { label: "Start meeting", icon: <Play size={15} fill="currentColor" />, next: "meeting" }, meeting: { label: "Complete visit", icon: <Check size={15} />, next: "completed" } };
-  const advance = () => { if (!activity.isActive) startFieldActivity(); if (current) { setCurrentClient(current.id); updateClientStatus(current.id, nextAction[status]?.next ?? "traveling"); if (status === "meeting") navigate("/visits/notes", { state: { from: "/visits/active", clientId: current.id } }); } };
+  const advance = async () => { if (!activity.isActive) await startFieldActivity(); if (current) { await setCurrentClient(current.id); await updateClientStatus(current.id, nextAction[status]?.next ?? "traveling"); if (status === "meeting") navigate("/visits/notes", { state: { from: "/visits/active", clientId: current.id } }); } };
   const nextClient = () => { const next = schedule.find((item) => item.status === "scheduled"); if (next) { setCurrentClient(next.id); updateClientStatus(next.id, "traveling"); } };
   const finishReturn = (saveNote: boolean) => { if (saveNote && note.trim()) addDailyNote(note); markReturnReached(); setNote(""); setNoteOpen(false); };
   const returnToOffice = () => markReturnReached();

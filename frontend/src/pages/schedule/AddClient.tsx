@@ -33,7 +33,7 @@ const AddClient = () => {
   const update = (key: string, value: string) => { setForm((current) => ({ ...current, [key]: value })); if (key === "visitDate" || key === "plannedTime") setTimeError(""); };
   const close = () => navigate(-1);
   const selectCategory = (category: string) => { setSelectedCategory(category); update("purpose", ""); };
-  const save = () => {
+  const save = async () => {
     const missingFields = [!form.clientName.trim() && "Client name", !form.visitDate && "Visit date", !form.plannedTime && "Planned time", !form.address.trim() && "Client address", !form.purpose.trim() && "Visit purpose"].filter(Boolean);
     if (missingFields.length) { setValidationMessages(missingFields.map((field) => `Enter ${field}`)); return; }
     const today = formatDate(now);
@@ -43,7 +43,7 @@ const AddClient = () => {
     const plannedMinutes = toMinutes(form.plannedTime);
     const conflict = schedule.find((visit) => { if (visit.id === editId || (visit.visitDate ?? defaultVisitDate) !== form.visitDate) return false; const existingMinutes = toMinutes(visit.plannedTime); return Math.abs(plannedMinutes - existingMinutes) <= 30; });
     if (conflict) { setTimeError(`This slot is unavailable. It is within 30 minutes of the ${conflict.plannedTime} meeting.`); return; }
-    if (editId) updateClient(editId, form); else addClient({ id: `VIS-${Date.now()}`, ...form, status: "scheduled" });
+    if (editId) await updateClient(editId, form); else await addClient({ id: `VIS-${Date.now()}`, ...form, status: "scheduled" });
     close();
   };
   useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 30000); return () => window.clearInterval(timer); }, []);

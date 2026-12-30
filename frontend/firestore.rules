@@ -5,12 +5,14 @@ service cloud.firestore {
     function isManager() { return signedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['manager', 'admin']; }
     function owner() { return signedIn() && resource.data.employeeId == request.auth.uid; }
     match /users/{userId} {
-      allow read: if signedIn() && (request.auth.uid == userId || isManager());
+      allow read: if signedIn() && request.auth.uid == userId;
       allow create: if signedIn() && request.auth.uid == userId;
       allow update: if signedIn() && request.auth.uid == userId;
     }
     match /visits/{visitId} {
-      allow read, update, delete: if owner() || isManager();
+      allow read: if signedIn() && (resource.data.employeeId == request.auth.uid || isManager());
+      allow update: if signedIn() && (request.resource.data.employeeId == request.auth.uid || isManager());
+      allow delete: if signedIn() && (resource.data.employeeId == request.auth.uid || isManager());
       allow create: if signedIn() && request.resource.data.employeeId == request.auth.uid;
     }
     match /visitNotes/{noteId} { allow read, write: if signedIn() && (resource.data.employeeId == request.auth.uid || request.resource.data.employeeId == request.auth.uid || isManager()); }
