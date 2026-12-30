@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ClipboardList, ExternalLink, Plus, Search, Send, UserRound } from "lucide-react";
 import { PageHeader } from "../../components/ui";
 import { CustomDropdown } from "../../components/CustomDropdown";
@@ -7,13 +7,7 @@ import { useAuthStore } from "../../store/authStore";
 import { useTaskStore } from "../../store/taskStore";
 import { useVisitStore } from "../../store/visitStore";
 import type { EmployeeDirectoryEntry, TaskPriority } from "../../types/task.types";
-
-const employees: EmployeeDirectoryEntry[] = [
-  { id: "EMP001", name: "Pooja Malviya", role: "Field executive" },
-  { id: "EMP005", name: "Samiksha Poddar", role: "Field executive" },
-  { id: "EMP006", name: "Prachi Misra", role: "Field executive" },
-  { id: "EMP007", name: "Parul", role: "Field executive" },
-];
+import { fieldService } from "../../services/api/fieldService";
 
 const today = () => { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`; };
 
@@ -73,6 +67,7 @@ const Tasks = () => {
   const [priority, setPriority] = useState<TaskPriority>("medium");
   const [externalLink, setExternalLink] = useState("");
   const [validationMessages, setValidationMessages] = useState<string[]>([]);
+  const [employees, setEmployees] = useState<EmployeeDirectoryEntry[]>([]);
   const [search, setSearch] = useState("");
   const [searchField, setSearchField] = useState<"task" | "client" | "employee">("task");
   const [page, setPage] = useState(1);
@@ -88,10 +83,12 @@ const Tasks = () => {
   const assignedByMe = filteredTasks.slice((activeTaskPage - 1) * pageSize, activeTaskPage * pageSize);
   const taskPages = Array.from({ length: taskPageCount }, (_, index) => index + 1);
   const assignedToMe = tasks.filter((task) => task.assignedTo === currentUserId);
+  useEffect(() => { void fieldService.listEmployees().then(setEmployees).catch(() => setEmployees([])); }, []);
 
   const resetForm = () => { setAssignedTo(""); setClientId(""); setTitle("Send proposal to client"); setInstructions(""); setDueDate(today()); setPriority("medium"); setExternalLink(""); setValidationMessages([]); };
   const closeForm = () => { setFormOpen(false); resetForm(); };
   const submit = () => {
+    if (user?.role === "employee") return;
     const client = schedule.find((item) => item.id === clientId);
     const missingFields = [!assignedTo && "Assigned employee", !client && "Client", !title.trim() && "Task title", !dueDate && "Due date", !instructions.trim() && "Instructions"].filter(Boolean);
     if (missingFields.length) { setValidationMessages(missingFields.map((field) => `Enter ${field}`)); return; }
@@ -102,7 +99,7 @@ const Tasks = () => {
   if (formOpen) return <TaskAssignmentModal employees={availableEmployees} clients={clientOptions} assignedTo={assignedTo} clientId={clientId} title={title} dueDate={dueDate} instructions={instructions} priority={priority} externalLink={externalLink} validationMessages={validationMessages} onAssignedToChange={setAssignedTo} onClientChange={setClientId} onTitleChange={setTitle} onDueDateChange={setDueDate} onInstructionsChange={setInstructions} onPriorityChange={setPriority} onExternalLinkChange={setExternalLink} onClose={closeForm} onSubmit={submit} onValidationClose={() => setValidationMessages([])} />;
 
   return <div className="tasks-page">
-    <PageHeader title="Tasks" action={<button className="button-primary" onClick={() => setFormOpen(true)}><Plus size={15} />Assign task</button>} />
+    <PageHeader title="Tasks" action={user && user.role !== "employee" ? <button className="button-primary" onClick={() => setFormOpen(true)}><Plus size={15} />Assign task</button> : undefined} />
     <div className="task-stats"><div className="task-stat"><ClipboardList size={17} /><span><strong>{assignedByMe.length}</strong><small>Assigned by me</small></span></div><div className="task-stat"><UserRound size={17} /><span><strong>{assignedToMe.length}</strong><small>Assigned to me</small></span></div></div>
     <div className="summary-list-controls task-list-controls"><div className="summary-search"><Search size={15} /><input aria-label="Search tasks" placeholder="Search task or client" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} /></div><TaskDropdown label="" value={searchField} placeholder="Search by" options={[{ value: "task", label: "Task" }, { value: "client", label: "Client name" }, { value: "employee", label: "Assigned employee" }]} onChange={(value) => { setSearchField(value as "task" | "client" | "employee"); setPage(1); }} /></div>
     <section className="panel tasks-panel"><div className="panel-header"><div><h2>Assigned tasks</h2><p>Tasks shared with other employees</p></div></div>{assignedByMe.length ? <div className="task-list">{assignedByMe.map((task) => <article className="task-card" key={task.id}><div className="task-card-header"><div><span className={`task-priority task-priority-${task.priority}`}>{task.priority}</span><h3>{task.title}</h3></div><span className="task-status">Assigned</span></div><p className="task-client">{task.clientName}</p><p className="task-instructions">{task.instructions}</p><div className="task-meta"><span>Assigned to <strong>{employeeName(task.assignedTo)}</strong></span><span>Due {task.dueDate}</span>{task.externalLink && <a href={task.externalLink} target="_blank" rel="noreferrer"><ExternalLink size={13} />Open external platform</a>}</div></article>)}</div> : <div className="empty-state"><div className="empty-icon"><Send size={20} /></div><h3>{filteredTasks.length ? "No tasks on this page" : "No tasks assigned yet"}</h3><button className="button-primary" onClick={() => setFormOpen(true)}><Plus size={15} />Assign task</button></div>}{filteredTasks.length > 0 && <div className="summary-pagination"><label>Rows per page<select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}><option value={5}>5</option><option value={10}>10</option><option value={20}>20</option></select></label><div>{taskPages.map((pageNumber) => <button type="button" className={pageNumber === activeTaskPage ? "active" : ""} key={pageNumber} onClick={() => setPage(pageNumber)}>{pageNumber}</button>)}</div></div>}</section>

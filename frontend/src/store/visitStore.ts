@@ -1,140 +1,35 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import type { ScheduleClient, FieldActivity, VisitNote, VisitStatus } from "../types/visit.types";
+import { fieldService } from "../services/api/fieldService";
 
-import type {
-  ScheduleClient,
-  FieldActivity,
-  VisitNote,
-} from "../types/visit.types";
+const emptyActivity: FieldActivity = { isActive: false, startTime: null, endTime: null, currentClientId: null, returnReached: false };
 
 interface VisitState {
-  schedule: ScheduleClient[];
-  fieldActivity: FieldActivity;
-  dailyNotes: string[];
-  visitNotes: VisitNote[];
-
-  addClient: (client: ScheduleClient) => void;
-  updateClient: (id: string, client: Partial<ScheduleClient>) => void;
-  removeClient: (id: string) => void;
-  updateClientStatus: (
-    id: string,
-    status: ScheduleClient["status"]
-  ) => void;
-
-  startFieldActivity: () => void;
-  endFieldActivity: () => void;
-  setCurrentClient: (id: string | null) => void;
-  markReturnReached: () => void;
-  addDailyNote: (note: string) => void;
-  addVisitNote: (note: VisitNote) => void;
-  updateVisitNote: (id: string, note: Partial<VisitNote>) => void;
-  resetDailyData: () => void;
+  schedule: ScheduleClient[]; fieldActivity: FieldActivity; dailyNotes: string[]; visitNotes: VisitNote[]; loading: boolean;
+  loadData: () => Promise<void>; addClient: (client: ScheduleClient) => Promise<void>; updateClient: (id: string, client: Partial<ScheduleClient>) => Promise<void>; removeClient: (id: string) => Promise<void>; updateClientStatus: (id: string, status: VisitStatus) => Promise<void>;
+  startFieldActivity: () => Promise<void>; endFieldActivity: () => Promise<void>; setCurrentClient: (id: string | null) => Promise<void>; markReturnReached: () => Promise<void>; addDailyNote: (note: string) => Promise<void>; addVisitNote: (note: VisitNote) => Promise<void>; updateVisitNote: (id: string, note: Partial<VisitNote>) => Promise<void>; resetDailyData: () => void;
 }
 
-const initialActivity: FieldActivity = {
-  isActive: false,
-  startTime: null,
-  endTime: null,
-  currentClientId: null,
-  returnReached: false,
-};
-
-const sampleSchedule: ScheduleClient[] = [
-  { id: "VIS-001", clientName: "Aarav Enterprises", address: "14, Industrial Estate, Indore", visitDate: "2026-12-26", plannedTime: "09:00", purpose: "Product follow-up", status: "scheduled" },
-  { id: "VIS-002", clientName: "Kavya Retail Store", address: "MG Road, Vijay Nagar", visitDate: "2026-12-26", plannedTime: "11:30", purpose: "Order discussion", status: "scheduled" },
-  { id: "VIS-003", clientName: "Sharma Distributors", address: "Scheme No. 54, Indore", visitDate: "2026-12-26", plannedTime: "14:00", purpose: "New account visit", status: "scheduled" },
-  { id: "VIS-004", clientName: "Narmada Traders", address: "Rau Main Road, Indore", visitDate: "2026-12-26", plannedTime: "16:30", purpose: "Payment collection", status: "scheduled" },
-  { id: "VIS-005", clientName: "Crescent Wholesale", address: "Bhawarkua, Indore", visitDate: "2026-12-26", plannedTime: "18:00", purpose: "Relationship meeting", status: "scheduled" },
-];
-
-export const useVisitStore = create<VisitState>()(
-  persist(
-    (set) => ({
-      schedule: sampleSchedule,
-      fieldActivity: initialActivity,
-      dailyNotes: [],
-      visitNotes: [],
-
-      addClient: (client) =>
-        set((state) => ({
-          schedule: [...state.schedule, client],
-        })),
-
-      updateClient: (id, client) =>
-        set((state) => ({
-          schedule: state.schedule.map((item) => item.id === id ? { ...item, ...client } : item),
-        })),
-
-      removeClient: (id) =>
-        set((state) => ({
-          schedule: state.schedule.filter(
-            (client) => client.id !== id
-          ),
-        })),
-
-      updateClientStatus: (id, status) =>
-        set((state) => ({
-          schedule: state.schedule.map((client) =>
-            client.id === id
-              ? { ...client, status }
-              : client
-          ),
-        })),
-
-      startFieldActivity: () =>
-        set({
-          fieldActivity: {
-            isActive: true,
-            startTime: new Date().toISOString(),
-            endTime: null,
-            currentClientId: null,
-            returnReached: false,
-          },
-        }),
-
-      endFieldActivity: () =>
-        set((state) => ({
-          fieldActivity: {
-            ...state.fieldActivity,
-            isActive: false,
-            endTime: new Date().toISOString(),
-            currentClientId: null,
-            returnReached: false,
-          },
-        })),
-
-      setCurrentClient: (id) =>
-        set((state) => ({
-          fieldActivity: {
-            ...state.fieldActivity,
-            currentClientId: id,
-          },
-        })),
-
-      markReturnReached: () =>
-        set((state) => ({
-          fieldActivity: { ...state.fieldActivity, returnReached: true },
-        })),
-
-      addDailyNote: (note) =>
-        set((state) => ({ dailyNotes: note.trim() ? [...state.dailyNotes, note.trim()] : state.dailyNotes })),
-
-      addVisitNote: (note) =>
-        set((state) => ({ visitNotes: [...state.visitNotes, note] })),
-
-      updateVisitNote: (id, note) =>
-        set((state) => ({ visitNotes: state.visitNotes.map((item) => item.id === id ? { ...item, ...note } : item) })),
-
-      resetDailyData: () =>
-        set({
-          schedule: [],
-          fieldActivity: initialActivity,
-          dailyNotes: [],
-          visitNotes: [],
-        }),
-    }),
-    {
-      name: "field-visit-data",
-    }
-  )
-);
+export const useVisitStore = create<VisitState>((set) => ({
+  schedule: [], fieldActivity: emptyActivity, dailyNotes: [], visitNotes: [], loading: false,
+  loadData: async () => {
+    set({ loading: true });
+    try {
+      const [schedule, activity, daily] = await Promise.all([fieldService.listVisits(), fieldService.currentActivity(), fieldService.listDailyNotes()]);
+      const notes = (await Promise.all(schedule.map((visit) => fieldService.listNotes(visit.id)))).flat().map((note) => ({ ...note, clientName: schedule.find((visit) => visit.id === note.clientId)?.clientName || "" }));
+      set({ schedule, fieldActivity: activity, dailyNotes: daily.map((item) => item.note), visitNotes: notes });
+    } finally { set({ loading: false }); }
+  },
+  addClient: async (client) => { const created = await fieldService.createVisit(client); set((state) => ({ schedule: [...state.schedule, created] })); },
+  updateClient: async (id, client) => { const updated = await fieldService.updateVisit(id, client); set((state) => ({ schedule: state.schedule.map((item) => item.id === id ? updated : item) })); },
+  removeClient: async (id) => { await fieldService.deleteVisit(id); set((state) => ({ schedule: state.schedule.filter((item) => item.id !== id) })); },
+  updateClientStatus: async (id, status) => { const updated = await fieldService.updateVisitStatus(id, status); set((state) => ({ schedule: state.schedule.map((item) => item.id === id ? updated : item) })); },
+  startFieldActivity: async () => set({ fieldActivity: await fieldService.startActivity() }),
+  endFieldActivity: async () => set({ fieldActivity: await fieldService.endActivity() }),
+  setCurrentClient: async (id) => set({ fieldActivity: await fieldService.setCurrentClient(id) }),
+  markReturnReached: async () => set({ fieldActivity: await fieldService.returnReached() }),
+  addDailyNote: async (note) => { if (!note.trim()) return; await fieldService.createDailyNote(note.trim()); set((state) => ({ dailyNotes: [...state.dailyNotes, note.trim()] })); },
+  addVisitNote: async (note) => { const created = await fieldService.createNote(note.clientId, note); set((state) => ({ visitNotes: [...state.visitNotes, { ...created, clientName: note.clientName }] })); },
+  updateVisitNote: async (id, note) => { set((state) => ({ visitNotes: state.visitNotes.map((item) => item.id === id ? { ...item, ...note } : item) })); },
+  resetDailyData: () => set({ schedule: [], fieldActivity: emptyActivity, dailyNotes: [], visitNotes: [] }),
+}));

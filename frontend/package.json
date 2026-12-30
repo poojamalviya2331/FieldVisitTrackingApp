@@ -6,12 +6,17 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "android:sync": "npm run build && cap sync android",
+    "android:apk": "npm run android:sync && cd android && gradlew.bat assembleDebug",
+    "android:aab": "npm run android:sync && cd android && gradlew.bat bundleRelease",
     "lint": "eslint .",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@capacitor/android": "^9.0.0",
     "@capacitor/cli": "^9.2.1",
     "@capacitor/core": "^9.2.1",
+    "@capacitor/geolocation": "^9.0.0",
     "@tailwindcss/vite": "^4.3.5",
     "axios": "^1.23.0",
     "firebase": "^13.5.1",

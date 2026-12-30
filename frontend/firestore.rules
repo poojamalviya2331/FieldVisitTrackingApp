@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isManager() { return signedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['manager', 'admin']; }
+    function owner() { return signedIn() && resource.data.employeeId == request.auth.uid; }
+    match /users/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isManager());
+      allow create: if signedIn() && request.auth.uid == userId;
+      allow update: if signedIn() && request.auth.uid == userId;
+    }
+    match /visits/{visitId} {
+      allow read, update, delete: if owner() || isManager();
+      allow create: if signedIn() && request.resource.data.employeeId == request.auth.uid;
+    }
+    match /visitNotes/{noteId} { allow read, write: if signedIn() && (resource.data.employeeId == request.auth.uid || request.resource.data.employeeId == request.auth.uid || isManager()); }
+    match /tasks/{taskId} { allow read: if signedIn() && (resource.data.assignedTo == request.auth.uid || resource.data.assignedBy == request.auth.uid || isManager()); allow create: if isManager(); allow update: if signedIn() && (resource.data.assignedTo == request.auth.uid || isManager()); }
+    match /fieldActivities/{userId} { allow read, write: if signedIn() && (request.auth.uid == userId || isManager()); }
+    match /dailyNotes/{noteId} { allow read, write: if signedIn() && (resource.data.employeeId == request.auth.uid || request.resource.data.employeeId == request.auth.uid || isManager()); }
+    match /locations/{userId} { allow read: if isManager() || (signedIn() && request.auth.uid == userId); allow write: if signedIn() && request.auth.uid == userId; }
+  }
+}
