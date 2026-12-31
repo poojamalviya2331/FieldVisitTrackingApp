@@ -5,7 +5,8 @@ import "leaflet/dist/leaflet.css";
 import { Clock3, LocateFixed, MapPin, Navigation, RefreshCw } from "lucide-react";
 import { PageHeader } from "../../components/ui";
 import { managerService, type LiveLocationRecord } from "../../services/api/managerService";
-import { getInitials } from "../../utils/dateUtils";
+import { getInitials, getTodayKey } from "../../utils/dateUtils";
+import type { ScheduleClient } from "../../types/visit.types";
 
 const AVATAR_COLORS = ["#f1bd90", "#a9d5cb", "#d6c2ef", "#d5dfb0", "#b8d7f0"];
 
@@ -24,6 +25,7 @@ const ManagerLocation = () => {
   const routeLocation = useLocation();
   const initialEmployeeId = (routeLocation.state as { employeeId?: string } | null)?.employeeId || "";
   const [locations, setLocations] = useState<LiveLocationRecord[]>([]);
+  const [visits, setVisits] = useState<ScheduleClient[]>([]);
   const [selectedId, setSelectedId] = useState<string>(initialEmployeeId);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -32,14 +34,21 @@ const ManagerLocation = () => {
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
 
   useEffect(() => {
-    const unsubscribe = managerService.subscribeLocations(
+    const unsubLocations = managerService.subscribeLocations(
       (records) => {
         setLocations(records);
         setSelectedId((prev) => (prev && records.some((r) => r.id === prev) ? prev : records[0]?.id || ""));
       },
       (error) => console.error("Location stream error:", error)
     );
-    return unsubscribe;
+    const unsubVisits = managerService.subscribeTeamVisits(
+      (allVisits) => setVisits(allVisits),
+      () => {}
+    );
+    return () => {
+      unsubLocations();
+      unsubVisits();
+    };
   }, []);
 
   // Initialize Leaflet map once
@@ -106,6 +115,16 @@ const ManagerLocation = () => {
     () => locations.find((item) => item.id === selectedId) ?? locations[0] ?? null,
     [locations, selectedId]
   );
+
+  const todayKey = getTodayKey();
+  const activeVisitFor = (empId?: string) =>
+    visits.find(
+      (v) =>
+        v.employeeId === empId &&
+        v.visitDate === todayKey &&
+        ["meeting", "reached", "traveling"].includes(v.status)
+    );
+  const selectedActiveVisit = selected ? activeVisitFor(selected.employeeId) : undefined;
 
   useEffect(() => {
     if (selected && mapInstanceRef.current) {
@@ -195,7 +214,11 @@ const ManagerLocation = () => {
                 </span>
                 <div>
                   <h3>{selected.employeeName}</h3>
-                  <p style={{ textTransform: "capitalize" }}>{selected.status || "idle"}</p>
+                  <p style={{ textTransform: "capitalize" }}>
+                    {selectedActiveVisit
+                      ? `${selectedActiveVisit.status} · ${selectedActiveVisit.clientName}`
+                      : selected.status || "idle"}
+                  </p>
                 </div>
               </div>
               <div className="location-facts">

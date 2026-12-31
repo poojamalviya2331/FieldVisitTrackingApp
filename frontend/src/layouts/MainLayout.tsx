@@ -1,7 +1,9 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { useSyncStore } from "../store/syncStore";
+import { useVisitStore } from "../store/visitStore";
 import { useNetworkStatus } from "../hooks/useNetworkStatus";
+import { useLocationTracking } from "../hooks/useLocationTracking";
 import {
   BarChart3,
   CalendarDays,
@@ -17,7 +19,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { ROLE_LABELS } from "../constants/app";
-import { formatLongDate, getInitials } from "../utils/dateUtils";
+import { formatLongDate, getInitials, getTodayKey } from "../utils/dateUtils";
 import { NotificationBell } from "../components/common/NotificationBell";
 
 const MainLayout = () => {
@@ -27,7 +29,27 @@ const MainLayout = () => {
   const isOnline = useSyncStore((state) => state.isOnline);
   const syncStatus = useSyncStore((state) => state.status);
   const pendingCount = useSyncStore((state) => state.pendingCount);
+  const schedule = useVisitStore((state) => state.schedule);
+  const activity = useVisitStore((state) => state.fieldActivity);
   const navigate = useNavigate();
+
+  const todayDate = getTodayKey();
+  const todaySchedule = schedule.filter((item) => item.visitDate === todayDate);
+  const currentVisit =
+    todaySchedule.find((item) => item.id === activity.currentClientId) ??
+    todaySchedule.find((item) => item.status !== "completed");
+  const currentStatus = currentVisit?.status ?? "idle";
+
+  useLocationTracking(Boolean(user && activity.isActive), {
+    employeeName: user?.name,
+    managerId: user?.managerId ?? null,
+    status: !activity.isActive
+      ? "ended"
+      : currentStatus === "completed" || currentStatus === "scheduled"
+        ? "idle"
+        : currentStatus,
+    currentVisitId: currentVisit?.id ?? null,
+  });
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
 

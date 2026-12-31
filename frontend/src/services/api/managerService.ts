@@ -42,6 +42,23 @@ export const managerService = {
       .filter((member) => member.isActive !== false);
   },
 
+  subscribeTeamMembers(
+    onChange: (members: Employee[]) => void,
+    onError?: (err: unknown) => void
+  ): Unsubscribe {
+    return onSnapshot(
+      query(collection(firestore, "users"), where("role", "==", "employee")),
+      (snap) => {
+        onChange(
+          snap.docs
+            .map((d) => read<Employee>(d))
+            .filter((member) => member.isActive !== false)
+        );
+      },
+      (error) => onError?.(error)
+    );
+  },
+
   async listAllTeamVisits(): Promise<ScheduleClient[]> {
     const snap = await getDocs(collection(firestore, "visits"));
     return snap.docs

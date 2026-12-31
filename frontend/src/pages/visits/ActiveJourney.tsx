@@ -2,10 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Check, MapPin, Navigation, Phone, Play, Timer, XCircle } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { JourneyIcon, PageHeader, VisitStatus } from "../../components/ui";
-import { useAuthStore } from "../../store/authStore";
 import { useSyncStore } from "../../store/syncStore";
 import { useVisitStore } from "../../store/visitStore";
-import { useLocationTracking } from "../../hooks/useLocationTracking";
 import { locationService } from "../../services/location/locationService";
 import { getTodayKey } from "../../utils/dateUtils";
 import type { GeoPoint, VisitStatus as VisitState } from "../../types/visit.types";
@@ -24,7 +22,6 @@ async function captureGeoSafe(): Promise<GeoPoint | undefined> {
 }
 
 const ActiveJourney = () => {
-  const user = useAuthStore((state) => state.user);
   const gpsStatus = useSyncStore((state) => state.gpsStatus);
   const gpsError = useSyncStore((state) => state.lastGpsError);
   const allVisits = useVisitStore((state) => state.schedule);
@@ -47,20 +44,6 @@ const ActiveJourney = () => {
   const hasNextClient = schedule.some(
     (item) => item.status === "scheduled" && item.id !== current?.id
   );
-
-  // Live foreground GPS watch while field activity is active.
-  useLocationTracking(activity.isActive, {
-    employeeName: user?.name,
-    managerId: user?.managerId ?? null,
-    status: !activity.isActive
-      ? "ended"
-      : status === "completed"
-        ? "idle"
-        : status === "scheduled"
-          ? "idle"
-          : status,
-    currentVisitId: current?.id ?? null,
-  });
 
   useEffect(() => {
     if (activity.isActive && !activity.currentClientId && current) {

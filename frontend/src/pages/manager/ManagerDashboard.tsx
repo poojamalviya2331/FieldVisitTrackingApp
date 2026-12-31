@@ -13,9 +13,17 @@ import { useAuthStore } from "../../store/authStore";
 import { managerService, type LiveLocationRecord } from "../../services/api/managerService";
 import { formatDisplayTime, getInitials, getTodayKey } from "../../utils/dateUtils";
 import type { Employee } from "../../types/auth.types";
-import type { ScheduleClient } from "../../types/visit.types";
+import type { ScheduleClient, VisitStatus as VisitStatusType } from "../../types/visit.types";
 
 const AVATAR_COLORS = ["#f1bd90", "#a9d5cb", "#d6c2ef", "#d5dfb0", "#b8d7f0"];
+
+const STATUS_PRIORITY: Record<VisitStatusType, number> = {
+  meeting: 0,
+  reached: 1,
+  traveling: 2,
+  scheduled: 3,
+  completed: 4,
+};
 
 const ManagerDashboard = () => {
   const user = useAuthStore((state) => state.user);
@@ -29,14 +37,14 @@ const ManagerDashboard = () => {
 
   useEffect(() => {
     let active = true;
-    void managerService
-      .listTeamMembers()
-      .then((members) => {
+    const unsubTeam = managerService.subscribeTeamMembers(
+      (members) => {
         if (active) setTeam(members);
-      })
-      .catch((error) => {
-        console.error("Failed to load team members:", error);
-      });
+      },
+      (error) => {
+        console.error("Failed to subscribe team members:", error);
+      }
+    );
 
     const unsubVisits = managerService.subscribeTeamVisits(
       (allVisits) => {
@@ -51,7 +59,7 @@ const ManagerDashboard = () => {
         setLoading(false);
         setSyncError(
           (error as { message?: string }).message ||
-            "Permission denied reading team visits. Deploy updated firestore.rules."
+            "Permission denied reading team visits. Publish updated firestore.rules in Firebase Console."
         );
       }
     );
@@ -64,6 +72,7 @@ const ManagerDashboard = () => {
 
     return () => {
       active = false;
+      unsubTeam();
       unsubVisits();
       unsubLocations();
     };
@@ -87,9 +96,14 @@ const ManagerDashboard = () => {
     return (nowMs - new Date(loc.updatedAt).getTime()) / 60000 > 30;
   }).length;
 
-  const upcomingVisits = todayVisits
-    .filter((v) => v.status !== "completed")
-    .slice(0, 6);
+  // Show active/in-progress visits first, then scheduled, then completed so manager sees every live status change.
+  const liveTodayVisits = [...todayVisits]
+    .sort((a, b) => {
+      const pDiff = (STATUS_PRIORITY[a.status] ?? 5) - (STATUS_PRIORITY[b.status] ?? 5);
+      if (pDiff !== 0) return pDiff;
+      return (a.plannedTime || "").localeCompare(b.plannedTime || "");
+    })
+    .slice(0, 8);
 
   const firstName = user?.name?.trim().split(/\s+/)[0] || "Manager";
   const hour = new Date().getHours();
@@ -157,7 +171,7 @@ const ManagerDashboard = () => {
           <div className="panel-header">
             <div>
               <h2>Team status</h2>
-              <p>Click an employee to view live location</p>
+              <p>Live updates from employee actions</p>
             </div>
             <Link className="panel-link" to="/manager/team">
               All team
@@ -172,14 +186,19 @@ const ManagerDashboard = () => {
               team.slice(0, 6).map((person, index) => {
                 const personVisits = todayVisits.filter((v) => v.employeeId === person.id);
                 const doneCount = personVisits.filter((v) => v.status === "completed").length;
+                const activeVisit = personVisits.find((v) =>
+                  ["meeting", "reached", "traveling"].includes(v.status)
+                );
                 const loc = locations.find((l) => l.employeeId === person.id);
+                const liveVisitState = activeVisit?.status || loc?.status;
+
                 const statusText =
-                  loc?.status === "meeting"
+                  liveVisitState === "meeting"
                     ? "In meeting"
-                    : loc?.status === "traveling"
-                      ? "Traveling"
-                      : loc?.status === "reached"
-                        ? "Reached"
+                    : liveVisitState === "reached"
+                      ? "Reached"
+                      : liveVisitState === "traveling"
+                        ? "Traveling"
                         : personVisits.length > 0 && doneCount === personVisits.length
                           ? "Completed"
                           : "Idle";
@@ -201,7 +220,9 @@ const ManagerDashboard = () => {
                     <span>
                       <strong>{person.name}</strong>
                       <small>
-                        {doneCount} / {personVisits.length} visits
+                        {activeVisit
+                          ? `${activeVisit.clientName} · ${doneCount}/${personVisits.length} done`
+                          : `${doneCount} / ${personVisits.length} visits`}
                       </small>
                     </span>
                     <span
@@ -222,17 +243,19 @@ const ManagerDashboard = () => {
           <div className="panel-header">
             <div>
               <h2>Today&apos;s visits</h2>
-              <p>{upcomingVisits.length} remaining</p>
+              <p>
+                {completedToday} completed · {remainingToday} remaining
+              </p>
             </div>
             <Link className="panel-link" to="/manager/visits">
               All visits
             </Link>
           </div>
           <div className="visit-list">
-            {upcomingVisits.length === 0 ? (
-              <div className="schedule-empty">No upcoming visits for today.</div>
+            {liveTodayVisits.length === 0 ? (
+              <div className="schedule-empty">No visits scheduled for today.</div>
             ) : (
-              upcomingVisits.map((visit) => {
+              liveTodayVisits.map((visit) => {
                 const empName =
                   visit.employeeName ||
                   team.find((t) => t.id === visit.employeeId)?.name ||
@@ -247,7 +270,9 @@ const ManagerDashboard = () => {
                     <span className="visit-time">{formatDisplayTime(visit.plannedTime)}</span>
                     <span>
                       <p className="client-name">{visit.clientName}</p>
-                      <small className="client-address">{empName} · {visit.address}</small>
+                      <small className="client-address">
+                        {empName} · {visit.address}
+                      </small>
                     </span>
                     <VisitStatus status={visit.status} />
                   </button>

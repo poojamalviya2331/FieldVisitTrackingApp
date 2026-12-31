@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { locationService, type LocationSnapshotMeta } from "../services/location/locationService";
+import { locationService, type Coordinates, type LocationSnapshotMeta } from "../services/location/locationService";
 import { useSyncStore } from "../store/syncStore";
 import { haversineDistanceKm } from "../utils/timeCalculations";
 
@@ -9,12 +9,24 @@ const MIN_DISTANCE_KM = 0.025; // 25 meters
 export function useLocationTracking(enabled: boolean, meta: LocationSnapshotMeta) {
   const watchIdRef = useRef<string | null>(null);
   const lastPublishRef = useRef<number>(0);
-  const lastCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
+  const lastCoordsRef = useRef<Coordinates | null>(null);
   const metaRef = useRef<LocationSnapshotMeta>(meta);
 
   useEffect(() => {
+    const prev = metaRef.current;
     metaRef.current = meta;
-  }, [meta]);
+    // Immediately push updated visit status/client to live location doc when we already have a fix.
+    if (
+      enabled &&
+      lastCoordsRef.current &&
+      (prev.status !== meta.status || prev.currentVisitId !== meta.currentVisitId)
+    ) {
+      void locationService
+        .publishCoordinates(lastCoordsRef.current, meta, false)
+        .then(() => useSyncStore.getState().markGpsUpdated())
+        .catch(() => {});
+    }
+  }, [enabled, meta]);
 
   useEffect(() => {
     const setGpsStatus = useSyncStore.getState().setGpsStatus;
@@ -33,21 +45,28 @@ export function useLocationTracking(enabled: boolean, meta: LocationSnapshotMeta
 
     const start = async () => {
       try {
-        // Publish initial fix immediately
         const initial = await locationService.saveCurrentPosition(metaRef.current, true);
         if (cancelled) return;
         lastPublishRef.current = Date.now();
-        lastCoordsRef.current = { lat: initial.latitude, lng: initial.longitude };
+        lastCoordsRef.current = initial;
         markGpsUpdated();
+      } catch (error) {
+        if (cancelled) return;
+        const msg = (error as { message?: string }).message || "Unable to access GPS";
+        const denied = /denied|permission/i.test(msg);
+        setGpsStatus(denied ? "denied" : "error", msg);
+        if (denied) return;
+      }
 
+      try {
         const watchId = await locationService.watch(
           (coords) => {
             if (cancelled) return;
             const now = Date.now();
             const movedKm = lastCoordsRef.current
               ? haversineDistanceKm(
-                  lastCoordsRef.current.lat,
-                  lastCoordsRef.current.lng,
+                  lastCoordsRef.current.latitude,
+                  lastCoordsRef.current.longitude,
                   coords.latitude,
                   coords.longitude
                 )
@@ -57,13 +76,11 @@ export function useLocationTracking(enabled: boolean, meta: LocationSnapshotMeta
               return;
             }
             lastPublishRef.current = now;
-            lastCoordsRef.current = { lat: coords.latitude, lng: coords.longitude };
+            lastCoordsRef.current = coords;
             void locationService
               .publishCoordinates(coords, metaRef.current, movedKm >= MIN_DISTANCE_KM)
               .then(() => markGpsUpdated())
-              .catch(() => {
-                // Keep UI responsive; next tick will retry
-              });
+              .catch(() => {});
           },
           (error) => {
             if (cancelled) return;
@@ -80,9 +97,8 @@ export function useLocationTracking(enabled: boolean, meta: LocationSnapshotMeta
         }
       } catch (error) {
         if (cancelled) return;
-        const msg = (error as { message?: string }).message || "Unable to access GPS";
-        const denied = /denied|permission/i.test(msg);
-        setGpsStatus(denied ? "denied" : "error", msg);
+        const msg = (error as { message?: string }).message || "Unable to start GPS watch";
+        setGpsStatus(/denied|permission/i.test(msg) ? "denied" : "error", msg);
       }
     };
 

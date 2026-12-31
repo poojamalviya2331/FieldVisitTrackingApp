@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { addDoc, collection, doc, setDoc } from "firebase/firestore";
 import { Geolocation } from "@capacitor/geolocation";
 import { firebaseAuth, firestore } from "../firebase";
@@ -20,21 +21,42 @@ export interface LocationSnapshotMeta {
 
 export const locationService = {
   getCurrentPosition: async (): Promise<Coordinates> => {
-    const permission = await Geolocation.requestPermissions();
-    if (permission.location === "denied") {
-      throw new Error("Location permission was denied. Enable GPS to track field visits.");
+    if (Capacitor.isNativePlatform()) {
+      const permission = await Geolocation.requestPermissions();
+      if (permission.location === "denied") {
+        throw new Error("Location permission was denied. Enable GPS to track field visits.");
+      }
     }
-    const position = await Geolocation.getCurrentPosition({
-      enableHighAccuracy: true,
-      timeout: 15000,
-    });
-    return {
-      latitude: position.coords.latitude,
-      longitude: position.coords.longitude,
-      accuracy: position.coords.accuracy,
-      heading: position.coords.heading,
-      speed: position.coords.speed,
-    };
+
+    try {
+      const position = await Geolocation.getCurrentPosition({
+        enableHighAccuracy: true,
+        timeout: 10000,
+      });
+      return {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        accuracy: position.coords.accuracy,
+        heading: position.coords.heading,
+        speed: position.coords.speed,
+      };
+    } catch (error) {
+      const msg = (error as { message?: string }).message || "";
+      if (/denied/i.test(msg)) throw error;
+      // Fallback for desktop browsers / indoor environments where high-accuracy GPS times out
+      const position = await Geolocation.getCurrentPosition({
+        enableHighAccuracy: false,
+        timeout: 15000,
+        maximumAge: 60000,
+      });
+      return {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        accuracy: position.coords.accuracy,
+        heading: position.coords.heading,
+        speed: position.coords.speed,
+      };
+    }
   },
 
   publishCoordinates: async (
@@ -82,7 +104,11 @@ export const locationService = {
 
   watch: (onUpdate: (coordinates: Coordinates) => void, onError?: (err: unknown) => void) =>
     Geolocation.watchPosition(
-      { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },
+      {
+        enableHighAccuracy: Capacitor.isNativePlatform(),
+        maximumAge: 15000,
+        timeout: 20000,
+      },
       (position, error) => {
         if (error) {
           onError?.(error);

@@ -53,12 +53,12 @@ function useManagerTeamData() {
 
   useEffect(() => {
     let active = true;
-    void managerService
-      .listTeamMembers()
-      .then((members) => {
+    const unsubTeam = managerService.subscribeTeamMembers(
+      (members) => {
         if (active) setTeam(members);
-      })
-      .catch(() => {});
+      },
+      () => {}
+    );
 
     const unsubVisits = managerService.subscribeTeamVisits(
       (allVisits) => {
@@ -83,6 +83,7 @@ function useManagerTeamData() {
 
     return () => {
       active = false;
+      unsubTeam();
       unsubVisits();
       unsubLocations();
     };
@@ -97,7 +98,14 @@ export const ManagerTeam = () => {
   const todayKey = getTodayKey();
   const todayVisits = visits.filter((v) => v.visitDate === todayKey);
   const completedToday = todayVisits.filter((v) => v.status === "completed").length;
-  const activeCount = locations.filter((l) => l.status && l.status !== "ended" && l.status !== "idle").length;
+  const activeCount = team.filter((person) => {
+    const hasLiveVisit = todayVisits.some(
+      (v) => v.employeeId === person.id && ["traveling", "reached", "meeting"].includes(v.status)
+    );
+    const loc = locations.find((l) => l.employeeId === person.id);
+    const hasLiveGps = Boolean(loc?.status && loc.status !== "ended" && loc.status !== "idle");
+    return hasLiveVisit || hasLiveGps;
+  }).length;
 
   return (
     <div>
@@ -150,11 +158,24 @@ export const ManagerTeam = () => {
             team.map((person, index) => {
               const personVisits = todayVisits.filter((v) => v.employeeId === person.id);
               const done = personVisits.filter((v) => v.status === "completed").length;
+              const activeVisit = personVisits.find((v) =>
+                ["meeting", "reached", "traveling"].includes(v.status)
+              );
               const loc = locations.find((l) => l.employeeId === person.id);
               const locText = loc
                 ? `${loc.latitude.toFixed(3)}, ${loc.longitude.toFixed(3)}`
                 : "No GPS fix";
-              const statusText = loc?.status || "idle";
+              const rawState = activeVisit?.status || loc?.status;
+              const statusText =
+                rawState === "meeting"
+                  ? "In meeting"
+                  : rawState === "reached"
+                    ? "Reached"
+                    : rawState === "traveling"
+                      ? "Traveling"
+                      : personVisits.length > 0 && done === personVisits.length
+                        ? "Completed"
+                        : "Idle";
               return (
                 <button
                   type="button"
@@ -171,14 +192,16 @@ export const ManagerTeam = () => {
                   <span>
                     <strong>{person.name}</strong>
                     <small>
-                      {person.email} · {done} / {personVisits.length} visits
+                      {activeVisit
+                        ? `${activeVisit.clientName} · ${done}/${personVisits.length} done`
+                        : `${person.email} · ${done} / ${personVisits.length} visits`}
                     </small>
                   </span>
                   <span className="employee-location">
                     <MapPin size={13} />
                     {locText}
                   </span>
-                  <span className="team-live" style={{ textTransform: "capitalize" }}>
+                  <span className={`team-live ${statusText === "Completed" ? "team-done" : ""}`}>
                     <span />
                     {statusText}
                   </span>
