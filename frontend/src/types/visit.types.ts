@@ -5,6 +5,21 @@ export type VisitStatus =
   | "meeting"
   | "completed";
 
+export interface GeoPoint {
+  lat: number;
+  lng: number;
+  accuracy?: number;
+}
+
+export interface VisitTimeline {
+  travelStartedAt?: string;
+  reachedAt?: string;
+  reachedLocation?: GeoPoint;
+  meetingStartedAt?: string;
+  completedAt?: string;
+  completedLocation?: GeoPoint;
+}
+
 export interface ScheduleClient {
   id: string;
   clientName: string;
@@ -13,6 +28,13 @@ export interface ScheduleClient {
   plannedTime: string;
   purpose: string;
   status: VisitStatus;
+  employeeId?: string;
+  employeeName?: string;
+  managerId?: string | null;
+  purposeCategory?: string;
+  timeline?: VisitTimeline;
+  durationMinutes?: number;
+  distanceKm?: number;
 }
 
 export interface FieldActivity {
@@ -21,6 +43,11 @@ export interface FieldActivity {
   endTime: string | null;
   currentClientId: string | null;
   returnReached: boolean;
+  date?: string;
+  startLocation?: GeoPoint;
+  endLocation?: GeoPoint;
+  returnReachedAt?: string | null;
+  totalDistanceKm?: number;
 }
 
 export interface VisitNoteContact {
@@ -33,7 +60,10 @@ export interface VisitNoteContact {
 export interface VisitAttachment {
   name: string;
   type: string;
-  dataUrl: string;
+  dataUrl?: string;
+  downloadUrl?: string;
+  storagePath?: string;
+  sizeBytes?: number;
 }
 
 export interface VisitNote {
@@ -60,4 +90,6 @@ export interface VisitNote {
   attachments: string[];
   attachmentFiles: VisitAttachment[];
   createdAt: string;
+  employeeId?: string;
+  visitId?: string;
 }

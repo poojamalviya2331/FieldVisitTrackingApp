@@ -42,15 +42,23 @@ const MeetingReport = () => {
 
   const reportAttachments: VisitAttachment[] = note.attachmentFiles?.length
     ? note.attachmentFiles
-    : (note.attachments ?? []).map((name) => ({ name, type: "", dataUrl: "" }));
+    : (note.attachments ?? []).map((name) => ({ name, type: "" }));
+
+  const hasDownloadable = reportAttachments.some(
+    (attachment) => attachment.downloadUrl || attachment.dataUrl
+  );
 
   const downloadAttachments = () => {
     reportAttachments
-      .filter((attachment) => attachment.dataUrl)
+      .filter((attachment) => attachment.downloadUrl || attachment.dataUrl)
       .forEach((attachment, index) => {
         window.setTimeout(() => {
+          const href = attachment.downloadUrl || attachment.dataUrl;
+          if (!href) return;
           const link = document.createElement("a");
-          link.href = attachment.dataUrl;
+          link.href = href;
+          link.target = "_blank";
+          link.rel = "noreferrer";
           link.download = attachment.name;
           link.click();
         }, index * 120);
@@ -67,7 +75,7 @@ const MeetingReport = () => {
           <button
             className="button-quiet"
             onClick={downloadAttachments}
-            disabled={!reportAttachments.some((attachment) => attachment.dataUrl)}
+            disabled={!hasDownloadable}
           >
             <Download size={14} />
             Download attachments

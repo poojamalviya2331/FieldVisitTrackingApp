@@ -12,8 +12,15 @@ import {
   type Query,
 } from "firebase/firestore";
 import { firebaseAuth, firestore } from "../firebase";
-import type { ScheduleClient, VisitNote, FieldActivity, VisitStatus } from "../../types/visit.types";
-import type { EmployeeDirectoryEntry, EmployeeTask } from "../../types/task.types";
+import { getTodayKey } from "../../utils/dateUtils";
+import type {
+  ScheduleClient,
+  VisitNote,
+  FieldActivity,
+  VisitStatus,
+  GeoPoint,
+} from "../../types/visit.types";
+import type { EmployeeDirectoryEntry, EmployeeTask, TaskStatus } from "../../types/task.types";
 
 const uid = () => {
   if (!firebaseAuth.currentUser) throw new Error("Authentication required");
@@ -45,6 +52,24 @@ async function getCurrentRole(): Promise<string> {
   return String(profile.data()?.role || "employee");
 }
 
+async function getCurrentUserMeta() {
+  const user = firebaseAuth.currentUser;
+  if (!user) return { employeeName: "Employee", managerId: null as string | null };
+  try {
+    const snap = await getDoc(doc(firestore, "users", user.uid));
+    const data = snap.data();
+    return {
+      employeeName: String(data?.name || user.displayName || user.email?.split("@")[0] || "Employee"),
+      managerId: (data?.managerId as string | null | undefined) ?? null,
+    };
+  } catch {
+    return {
+      employeeName: user.displayName || user.email?.split("@")[0] || "Employee",
+      managerId: null,
+    };
+  }
+}
+
 export const fieldService = {
   listVisits: async (date?: string) =>
     (await all<ScheduleClient>("visits", [["employeeId", "==", uid()]]))
@@ -56,10 +81,14 @@ export const fieldService = {
   createVisit: async (visit: ScheduleClient) => {
     const { id, ...details } = visit;
     const ownerUid = uid();
+    const meta = await getCurrentUserMeta();
     const created = {
       ...details,
       status: "scheduled" as const,
       employeeId: ownerUid,
+      employeeName: details.employeeName || meta.employeeName,
+      managerId: details.managerId ?? meta.managerId,
+      createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
     const visitRef = id ? doc(firestore, "visits", id) : doc(collection(firestore, "visits"));
@@ -67,7 +96,6 @@ export const fieldService = {
     return { ...created, id: visitRef.id };
   },
 
-  // Fix: do NOT overwrite employeeId on update (prevents manager edits from stealing ownership).
   updateVisit: async (id: string, visit: Partial<ScheduleClient>) => {
     const { id: _ignored, ...patch } = visit;
     void _ignored;
@@ -84,10 +112,38 @@ export const fieldService = {
 
   deleteVisit: async (id: string) => deleteDoc(doc(firestore, "visits", id)),
 
-  updateVisitStatus: async (id: string, status: VisitStatus) =>
-    fieldService.updateVisit(id, { status }),
+  updateVisitStatus: async (id: string, status: VisitStatus, geo?: GeoPoint) => {
+    const existing = await fieldService.getVisit(id);
+    const nowIso = new Date().toISOString();
+    const timeline = { ...(existing.timeline ?? {}) };
 
-  // Fix: include employeeId filter for employees so Firestore security rules permit the query.
+    if (status === "traveling" && !timeline.travelStartedAt) {
+      timeline.travelStartedAt = nowIso;
+    } else if (status === "reached") {
+      timeline.reachedAt = nowIso;
+      if (geo) timeline.reachedLocation = geo;
+    } else if (status === "meeting") {
+      timeline.meetingStartedAt = nowIso;
+    } else if (status === "completed") {
+      timeline.completedAt = nowIso;
+      if (geo) timeline.completedLocation = geo;
+    }
+
+    let durationMinutes = existing.durationMinutes;
+    if (status === "completed" && timeline.meetingStartedAt) {
+      durationMinutes = Math.max(
+        1,
+        Math.round((Date.now() - new Date(timeline.meetingStartedAt).getTime()) / 60000)
+      );
+    }
+
+    return fieldService.updateVisit(id, {
+      status,
+      timeline,
+      ...(typeof durationMinutes === "number" ? { durationMinutes } : {}),
+    });
+  },
+
   listNotes: async (visitId: string) => {
     const role = await getCurrentRole();
     const filters: Array<[string, "==", unknown]> =
@@ -100,22 +156,22 @@ export const fieldService = {
     return all<VisitNote>("visitNotes", filters);
   },
 
-  // Fix: batch-fetch all notes for current employee in ONE query instead of N+1 per visit.
   listMyNotes: async () => all<VisitNote>("visitNotes", [["employeeId", "==", uid()]]),
 
-  // Fix: respect provided note id via setDoc so client navigation ID matches Firestore document ID.
   createNote: async (
     visitId: string,
     note: Omit<VisitNote, "id" | "clientId" | "createdAt"> & { id?: string; createdAt?: string }
   ) => {
     const { id, createdAt, ...rest } = note;
     const ownerUid = uid();
+    const meta = await getCurrentUserMeta();
     const noteRef = id ? doc(firestore, "visitNotes", id) : doc(collection(firestore, "visitNotes"));
     const created = {
       ...rest,
       visitId,
       clientId: visitId,
       employeeId: ownerUid,
+      managerId: meta.managerId,
       createdAt: createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -140,40 +196,77 @@ export const fieldService = {
       : { isActive: false, startTime: null, endTime: null, currentClientId: null, returnReached: false };
   },
 
+  // Saves both the live snapshot doc AND the daily history doc under fieldActivities/{uid}/days/{date}.
   saveActivity: async (activity: FieldActivity) => {
-    await setDoc(doc(firestore, "fieldActivities", uid()), activity);
-    return activity;
+    const ownerUid = uid();
+    const dateKey = activity.date || getTodayKey();
+    const payload: FieldActivity = {
+      ...activity,
+      date: dateKey,
+    };
+    const meta = await getCurrentUserMeta();
+    await Promise.all([
+      setDoc(doc(firestore, "fieldActivities", ownerUid), payload),
+      setDoc(
+        doc(firestore, "fieldActivities", ownerUid, "days", dateKey),
+        {
+          ...payload,
+          employeeId: ownerUid,
+          managerId: meta.managerId,
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      ),
+    ]);
+    return payload;
   },
 
-  startActivity: async () =>
+  startActivity: async (startLocation?: GeoPoint) =>
     fieldService.saveActivity({
       isActive: true,
+      date: getTodayKey(),
       startTime: new Date().toISOString(),
       endTime: null,
       currentClientId: null,
       returnReached: false,
+      returnReachedAt: null,
+      totalDistanceKm: 0,
+      ...(startLocation ? { startLocation } : {}),
     }),
 
-  endActivity: async () =>
-    fieldService.saveActivity({
-      ...(await fieldService.currentActivity()),
+  endActivity: async (endLocation?: GeoPoint) => {
+    const current = await fieldService.currentActivity();
+    return fieldService.saveActivity({
+      ...current,
       isActive: false,
       endTime: new Date().toISOString(),
       currentClientId: null,
-      returnReached: false,
-    }),
+      ...(endLocation ? { endLocation } : {}),
+    });
+  },
 
   setCurrentClient: async (clientId: string | null) =>
     fieldService.saveActivity({ ...(await fieldService.currentActivity()), currentClientId: clientId }),
 
   returnReached: async () =>
-    fieldService.saveActivity({ ...(await fieldService.currentActivity()), returnReached: true }),
+    fieldService.saveActivity({
+      ...(await fieldService.currentActivity()),
+      returnReached: true,
+      returnReachedAt: new Date().toISOString(),
+    }),
 
   listDailyNotes: async () =>
-    all<{ id: string; note: string }>("dailyNotes", [["employeeId", "==", uid()]]),
+    all<{ id: string; note: string; date?: string }>("dailyNotes", [["employeeId", "==", uid()]]),
 
   createDailyNote: async (note: string) => {
-    const created = { note, employeeId: uid(), date: new Date().toISOString().slice(0, 10) };
+    const meta = await getCurrentUserMeta();
+    const created = {
+      note,
+      employeeId: uid(),
+      managerId: meta.managerId,
+      date: getTodayKey(),
+      createdAt: new Date().toISOString(),
+    };
     const result = await addDoc(collection(firestore, "dailyNotes"), created);
     return { ...created, id: result.id };
   },
@@ -189,14 +282,31 @@ export const fieldService = {
   },
 
   createTask: async (task: Omit<EmployeeTask, "id" | "assignedBy" | "createdAt" | "status">) => {
+    const meta = await getCurrentUserMeta();
     const created = {
       ...task,
       assignedBy: uid(),
+      assignedByName: meta.employeeName,
       status: "assigned" as const,
       createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
     const result = await addDoc(collection(firestore, "tasks"), created);
     return { ...created, id: result.id };
+  },
+
+  updateTaskStatus: async (id: string, status: TaskStatus, completionNote?: string) => {
+    const nowIso = new Date().toISOString();
+    await setDoc(
+      doc(firestore, "tasks", id),
+      {
+        status,
+        updatedAt: nowIso,
+        ...(status === "completed" ? { completedAt: nowIso } : { completedAt: null }),
+        ...(typeof completionNote === "string" ? { completionNote } : {}),
+      },
+      { merge: true }
+    );
   },
 
   listEmployees: async () => all<EmployeeDirectoryEntry>("users", [["role", "==", "employee"]]),

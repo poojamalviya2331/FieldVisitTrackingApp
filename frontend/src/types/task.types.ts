@@ -1,15 +1,19 @@
 export type TaskPriority = "low" | "medium" | "high";
+export type TaskStatus = "assigned" | "in_progress" | "completed";
 
 export interface EmployeeDirectoryEntry {
   id: string;
   name: string;
   role: string;
+  email?: string;
 }
 
 export interface EmployeeTask {
   id: string;
   assignedBy: string;
+  assignedByName?: string;
   assignedTo: string;
+  assignedToName?: string;
   clientId: string;
   clientName: string;
   title: string;
@@ -17,6 +21,9 @@ export interface EmployeeTask {
   dueDate: string;
   priority: TaskPriority;
   externalLink: string;
-  status: "assigned";
+  status: TaskStatus;
+  completedAt?: string | null;
+  completionNote?: string;
   createdAt: string;
+  updatedAt?: string;
 }

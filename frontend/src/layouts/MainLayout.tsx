@@ -1,13 +1,31 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
-import { BarChart3, CalendarDays, ClipboardList, FileText, LayoutDashboard, LogOut, Menu, Navigation, RefreshCw, Route, X } from "lucide-react";
+import { useSyncStore } from "../store/syncStore";
+import { useNetworkStatus } from "../hooks/useNetworkStatus";
+import {
+  BarChart3,
+  CalendarDays,
+  ClipboardList,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Navigation,
+  RefreshCw,
+  Route,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import { ROLE_LABELS } from "../constants/app";
 import { formatLongDate, getInitials } from "../utils/dateUtils";
 
 const MainLayout = () => {
+  useNetworkStatus();
   const logout = useAuthStore((state) => state.logout);
   const user = useAuthStore((state) => state.user);
+  const isOnline = useSyncStore((state) => state.isOnline);
+  const syncStatus = useSyncStore((state) => state.status);
+  const pendingCount = useSyncStore((state) => state.pendingCount);
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -21,34 +39,109 @@ const MainLayout = () => {
   const userInitials = getInitials(user?.name, "FE");
   const userRoleLabel = user?.role ? ROLE_LABELS[user.role] : "Field executive";
 
+  const syncLabel = !isOnline
+    ? "Offline mode"
+    : syncStatus === "syncing"
+      ? "Syncing..."
+      : pendingCount > 0
+        ? `${pendingCount} pending`
+        : "All changes synced";
+
   const closeMenu = () => setMenuOpen(false);
   const modalFrom = (location.state as { from?: string } | null)?.from;
   return (
     <div className="app-layout">
       <aside className={`sidebar ${menuOpen ? "sidebar-open" : ""}`}>
-        <div className="brand"><span className="brand-mark"><Route size={19} /></span><span>field<span>flow</span></span></div>
+        <div className="brand">
+          <span className="brand-mark">
+            <Route size={19} />
+          </span>
+          <span>
+            field<span>flow</span>
+          </span>
+        </div>
         <nav onClick={closeMenu}>
-          <NavLink to="/dashboard"><LayoutDashboard size={18} />Overview</NavLink>
-          <NavLink to="/schedule" end className={() => modalFrom === "/schedule" || (location.pathname === "/schedule" && !modalFrom) ? "active" : ""}><CalendarDays size={18} />Visit Schedule</NavLink>
-          <NavLink to="/visits/active" className={() => modalFrom === "/visits/active" || (location.pathname === "/visits/active" && !modalFrom) ? "active" : ""}><Navigation size={18} />Active journey</NavLink>
-          <NavLink to="/visits/notes"><FileText size={18} />Visit notes</NavLink>
-          <NavLink to="/tasks"><ClipboardList size={18} />Tasks</NavLink>
-          <NavLink to="/summary"><BarChart3 size={18} />Daily summary</NavLink>
-          <NavLink to="/sync-status"><RefreshCw size={18} />Sync centre</NavLink>
+          <NavLink to="/dashboard">
+            <LayoutDashboard size={18} />
+            Overview
+          </NavLink>
+          <NavLink
+            to="/schedule"
+            end
+            className={() =>
+              modalFrom === "/schedule" || (location.pathname === "/schedule" && !modalFrom)
+                ? "active"
+                : ""
+            }
+          >
+            <CalendarDays size={18} />
+            Visit Schedule
+          </NavLink>
+          <NavLink
+            to="/visits/active"
+            className={() =>
+              modalFrom === "/visits/active" ||
+              (location.pathname === "/visits/active" && !modalFrom)
+                ? "active"
+                : ""
+            }
+          >
+            <Navigation size={18} />
+            Active journey
+          </NavLink>
+          <NavLink to="/visits/notes">
+            <FileText size={18} />
+            Visit notes
+          </NavLink>
+          <NavLink to="/tasks">
+            <ClipboardList size={18} />
+            Tasks
+          </NavLink>
+          <NavLink to="/summary">
+            <BarChart3 size={18} />
+            Daily summary
+          </NavLink>
+          <NavLink to="/sync-status">
+            <RefreshCw size={18} />
+            Sync centre
+          </NavLink>
         </nav>
-        <div className="sidebar-bottom"><button className="logout-button" onClick={handleLogout}><LogOut size={17} />Sign out</button></div>
+        <div className="sidebar-bottom">
+          <button className="logout-button" onClick={handleLogout}>
+            <LogOut size={17} />
+            Sign out
+          </button>
+        </div>
       </aside>
       {menuOpen && <button className="sidebar-backdrop" aria-label="Close menu" onClick={closeMenu} />}
       <main className="main-content">
         <header className="top-header">
-          <button className="mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle menu">{menuOpen ? <X /> : <Menu />}</button><div><p className="manager-date">{currentDate}</p></div>
-          <div className="header-right"><span className="sync-indicator"><span />All changes synced</span><div className="top-user-card"><span className="header-avatar">{userInitials}</span><span><strong>{userName}</strong><small>{userRoleLabel}</small></span></div></div>
+          <button className="mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle menu">
+            {menuOpen ? <X /> : <Menu />}
+          </button>
+          <div>
+            <p className="manager-date">{currentDate}</p>
+          </div>
+          <div className="header-right">
+            <span className="sync-indicator">
+              <span
+                style={!isOnline ? { background: "#d49a47" } : syncStatus === "error" ? { background: "#c95e52" } : undefined}
+              />
+              {syncLabel}
+            </span>
+            <div className="top-user-card">
+              <span className="header-avatar">{userInitials}</span>
+              <span>
+                <strong>{userName}</strong>
+                <small>{userRoleLabel}</small>
+              </span>
+            </div>
+          </div>
         </header>
         <section className="page-content">
           <Outlet />
         </section>
       </main>
-
     </div>
   );
 };
