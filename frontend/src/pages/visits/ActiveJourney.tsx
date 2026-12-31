@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Check, MapPin, Navigation, Phone, Play, Timer, X, XCircle } from "lucide-react";
+import { Check, MapPin, Navigation, Phone, Play, Timer, XCircle } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { JourneyIcon, PageHeader, VisitStatus } from "../../components/ui";
 import { useAuthStore } from "../../store/authStore";
@@ -32,12 +32,9 @@ const ActiveJourney = () => {
   const startFieldActivity = useVisitStore((state) => state.startFieldActivity);
   const endFieldActivityStore = useVisitStore((state) => state.endFieldActivity);
   const markReturnReached = useVisitStore((state) => state.markReturnReached);
-  const addDailyNote = useVisitStore((state) => state.addDailyNote);
   const setCurrentClient = useVisitStore((state) => state.setCurrentClient);
   const updateClientStatus = useVisitStore((state) => state.updateClientStatus);
   const navigate = useNavigate();
-  const [noteOpen, setNoteOpen] = useState(false);
-  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 
   const todayDate = getTodayKey();
@@ -93,9 +90,13 @@ const ActiveJourney = () => {
     try {
       const needsGeo = !activity.isActive || status === "traveling" || status === "meeting";
       const geo = needsGeo ? await captureGeoSafe() : undefined;
-      if (!activity.isActive) await startFieldActivity(geo);
+      if (!activity.isActive) {
+        await startFieldActivity(geo, current?.id ?? null);
+      }
       if (current) {
-        await setCurrentClient(current.id);
+        if (activity.currentClientId !== current.id) {
+          await setCurrentClient(current.id);
+        }
         const nextStatus = nextAction[status]?.next ?? "traveling";
         await updateClientStatus(current.id, nextStatus, geo);
         if (status === "meeting") {
@@ -115,14 +116,14 @@ const ActiveJourney = () => {
     }
   };
 
-  const finishReturn = async (saveNote: boolean) => {
-    if (saveNote && note.trim()) await addDailyNote(note);
-    await markReturnReached();
-    setNote("");
-    setNoteOpen(false);
+  const returnToOffice = async () => {
+    setBusy(true);
+    try {
+      await markReturnReached();
+    } finally {
+      setBusy(false);
+    }
   };
-
-  const returnToOffice = () => setNoteOpen(true);
 
   const endFieldActivity = async () => {
     setBusy(true);
@@ -321,39 +322,6 @@ const ActiveJourney = () => {
           </div>
         </section>
       </div>
-      {noteOpen && (
-        <div className="note-modal-overlay">
-          <div className="note-modal" role="dialog" aria-modal="true" aria-labelledby="return-note-title">
-            <div className="purpose-modal-header">
-              <h2 id="return-note-title">Add return note</h2>
-              <button className="modal-close" onClick={() => setNoteOpen(false)} aria-label="Close">
-                <X size={17} />
-              </button>
-            </div>
-            <div className="purpose-modal-body">
-              <label htmlFor="return-note">
-                Today's note <span>(optional)</span>
-              </label>
-              <textarea
-                id="return-note"
-                autoFocus
-                placeholder="Add any field update, issue or follow-up..."
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-              />
-            </div>
-            <div className="purpose-modal-footer">
-              <button className="button-quiet" onClick={() => finishReturn(false)}>
-                Skip
-              </button>
-              <button className="button-primary" onClick={() => finishReturn(true)}>
-                <Check size={15} />
-                Add note
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

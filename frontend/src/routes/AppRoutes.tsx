@@ -29,6 +29,13 @@ import {
   ManagerVisits,
 } from "../pages/manager/ManagerPages";
 import ManagerLocation from "../pages/manager/ManagerLocation";
+import {
+  AdminAuditLogs,
+  AdminClients,
+  AdminDashboard,
+  AdminSettings,
+  AdminUsers,
+} from "../pages/admin/AdminPages";
 import { useAuthStore } from "../store/authStore";
 import { getDefaultRouteForRole, ROUTES } from "../constants/routes";
 
@@ -79,6 +86,18 @@ const AppRoutes = () => {
             <Route path="/manager/visits" element={<ManagerVisits />} />
             <Route path="/manager/schedule" element={<ManagerSchedule />} />
             <Route path="/manager/reports" element={<ManagerReports />} />
+          </Route>
+        </Route>
+
+        {/* Admin-Only Protected Routes */}
+        <Route element={<ProtectedRoute roles={["admin"]} />}>
+          <Route element={<ManagerLayout />}>
+            <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+            <Route path="/admin/dashboard" element={<AdminDashboard />} />
+            <Route path="/admin/users" element={<AdminUsers />} />
+            <Route path="/admin/clients" element={<AdminClients />} />
+            <Route path="/admin/settings" element={<AdminSettings />} />
+            <Route path="/admin/audit-logs" element={<AdminAuditLogs />} />
           </Route>
         </Route>
 

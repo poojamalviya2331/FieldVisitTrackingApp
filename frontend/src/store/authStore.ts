@@ -4,6 +4,8 @@ import type { Employee } from "../types/auth.types";
 import { authService } from "../services/api/authService";
 import { useVisitStore } from "./visitStore";
 import { useTaskStore } from "./taskStore";
+import { useNotificationStore } from "./notificationStore";
+import { notificationService } from "../services/notifications/notificationService";
 import { DEFAULT_STORE_KEYS } from "../constants/app";
 
 interface AuthState {
@@ -30,6 +32,7 @@ interface AuthState {
 const clearUserCaches = () => {
   useVisitStore.getState().resetDailyData();
   useTaskStore.getState().clearTasks();
+  useNotificationStore.getState().clear();
   try {
     localStorage.removeItem(DEFAULT_STORE_KEYS.visits);
     localStorage.removeItem(DEFAULT_STORE_KEYS.tasks);
@@ -120,6 +123,7 @@ export const useAuthStore = create<AuthState>()(
 
       logout: async () => {
         try {
+          await notificationService.unregisterCurrentDeviceToken();
           await authService.logout();
         } finally {
           clearUserCaches();

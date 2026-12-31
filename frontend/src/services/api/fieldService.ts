@@ -104,7 +104,11 @@ export const fieldService = {
       { ...patch, updatedAt: new Date().toISOString() },
       { merge: true }
     );
-    return { ...(await fieldService.getVisit(id)) };
+    try {
+      return { ...(await fieldService.getVisit(id)) };
+    } catch {
+      return { id, ...patch } as ScheduleClient;
+    }
   },
 
   getVisit: async (id: string) =>
@@ -112,10 +116,17 @@ export const fieldService = {
 
   deleteVisit: async (id: string) => deleteDoc(doc(firestore, "visits", id)),
 
-  updateVisitStatus: async (id: string, status: VisitStatus, geo?: GeoPoint) => {
-    const existing = await fieldService.getVisit(id);
+  updateVisitStatus: async (id: string, status: VisitStatus, geo?: GeoPoint, existingVisit?: ScheduleClient) => {
+    let existing = existingVisit;
+    if (!existing) {
+      try {
+        existing = await fieldService.getVisit(id);
+      } catch {
+        existing = undefined;
+      }
+    }
     const nowIso = new Date().toISOString();
-    const timeline = { ...(existing.timeline ?? {}) };
+    const timeline = { ...(existing?.timeline ?? {}) };
 
     if (status === "traveling" && !timeline.travelStartedAt) {
       timeline.travelStartedAt = nowIso;
@@ -129,7 +140,7 @@ export const fieldService = {
       if (geo) timeline.completedLocation = geo;
     }
 
-    let durationMinutes = existing.durationMinutes;
+    let durationMinutes = existing?.durationMinutes;
     if (status === "completed" && timeline.meetingStartedAt) {
       durationMinutes = Math.max(
         1,
@@ -137,11 +148,12 @@ export const fieldService = {
       );
     }
 
-    return fieldService.updateVisit(id, {
+    const updated = await fieldService.updateVisit(id, {
       status,
       timeline,
       ...(typeof durationMinutes === "number" ? { durationMinutes } : {}),
     });
+    return existing ? { ...existing, ...updated, status, timeline } : updated;
   },
 
   listNotes: async (visitId: string) => {
@@ -196,7 +208,8 @@ export const fieldService = {
       : { isActive: false, startTime: null, endTime: null, currentClientId: null, returnReached: false };
   },
 
-  // Saves both the live snapshot doc AND the daily history doc under fieldActivities/{uid}/days/{date}.
+  // Saves primary fieldActivities/{uid} doc first; writes daily history subcollection
+  // best-effort so older deployed Firestore rules never block starting a visit.
   saveActivity: async (activity: FieldActivity) => {
     const ownerUid = uid();
     const dateKey = activity.date || getTodayKey();
@@ -204,35 +217,42 @@ export const fieldService = {
       ...activity,
       date: dateKey,
     };
-    const meta = await getCurrentUserMeta();
-    await Promise.all([
-      setDoc(doc(firestore, "fieldActivities", ownerUid), payload),
-      setDoc(
-        doc(firestore, "fieldActivities", ownerUid, "days", dateKey),
-        {
-          ...payload,
-          employeeId: ownerUid,
-          managerId: meta.managerId,
-          updatedAt: new Date().toISOString(),
-        },
-        { merge: true }
-      ),
-    ]);
+    await setDoc(doc(firestore, "fieldActivities", ownerUid), payload);
+    void getCurrentUserMeta()
+      .then((meta) =>
+        setDoc(
+          doc(firestore, "fieldActivities", ownerUid, "days", dateKey),
+          {
+            ...payload,
+            employeeId: ownerUid,
+            managerId: meta.managerId,
+            updatedAt: new Date().toISOString(),
+          },
+          { merge: true }
+        )
+      )
+      .catch((error) => {
+        console.warn("Daily activity history write skipped (deploy updated firestore.rules):", error);
+      });
     return payload;
   },
 
-  startActivity: async (startLocation?: GeoPoint) =>
+  // Atomically starts field activity with selected client in ONE Firestore write.
+  startActivityWithClient: async (clientId: string | null, startLocation?: GeoPoint) =>
     fieldService.saveActivity({
       isActive: true,
       date: getTodayKey(),
       startTime: new Date().toISOString(),
       endTime: null,
-      currentClientId: null,
+      currentClientId: clientId,
       returnReached: false,
       returnReachedAt: null,
       totalDistanceKm: 0,
       ...(startLocation ? { startLocation } : {}),
     }),
+
+  startActivity: async (startLocation?: GeoPoint) =>
+    fieldService.startActivityWithClient(null, startLocation),
 
   endActivity: async (endLocation?: GeoPoint) => {
     const current = await fieldService.currentActivity();

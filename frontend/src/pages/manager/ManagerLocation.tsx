@@ -1,7 +1,272 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import { Clock3, LocateFixed, MapPin, Navigation, RefreshCw } from "lucide-react";
 import { PageHeader } from "../../components/ui";
+import { managerService, type LiveLocationRecord } from "../../services/api/managerService";
+import { getInitials } from "../../utils/dateUtils";
 
-const employees = [{ id: "pooja", name: "Pooja Malviya", initials: "PM", area: "Vijay Nagar", address: "Near MG Road, Indore", status: "On visit", updated: "1 min ago", top: "35%", left: "57%", color: "#f1bd90" }, { id: "amit", name: "Amit Verma", initials: "AV", area: "Palasia", address: "Race Course Road, Indore", status: "Completed", updated: "8 min ago", top: "54%", left: "28%", color: "#a9d5cb" }, { id: "neha", name: "Neha Jain", initials: "NJ", area: "MG Road", address: "MTH Compound, Indore", status: "Traveling", updated: "30 sec ago", top: "23%", left: "73%", color: "#d6c2ef" }, { id: "sanjay", name: "Sanjay Patel", initials: "SP", area: "Rau Road", address: "Rau Main Road, Indore", status: "Not started", updated: "1 hr ago", top: "72%", left: "43%", color: "#d5dfb0" }];
-const ManagerLocation = () => { const [selectedId, setSelectedId] = useState("pooja"); const selected = employees.find((employee) => employee.id === selectedId) ?? employees[0]; return <div><PageHeader eyebrow="Management / GPS tracking" title="Live locations" description="Monitor your field team on the map in real time." action={<button className="button-primary"><RefreshCw size={14} />Refresh locations</button>} /><div className="location-layout"><section className="panel map-panel"><div className="map-toolbar"><div><h2>Team map</h2><p><span className="map-live-dot" />4 employees · Last refresh just now</p></div><button className="button-quiet"><LocateFixed size={14} />Fit all</button></div><div className="location-map" aria-label="Employee location map"><div className="map-road road-one" /><div className="map-road road-two" /><div className="map-road road-three" /><div className="map-water" />{employees.map((employee) => <button key={employee.id} className={`map-marker ${employee.id === selectedId ? "map-marker-selected" : ""}`} style={{ top: employee.top, left: employee.left, background: employee.color }} onClick={() => setSelectedId(employee.id)} aria-label={`View ${employee.name}`}><MapPin size={17} fill="currentColor" /><span>{employee.initials}</span></button>)}<span className="map-label label-vijay">Vijay Nagar</span><span className="map-label label-palasia">Palasia</span><span className="map-label label-mg">MG Road</span><span className="map-label label-rau">Rau</span></div><div className="map-legend"><span><i className="legend-active" />Active tracking</span><span><i className="legend-complete" />Completed</span><span><i className="legend-idle" />Not started</span></div></section><aside className="panel location-detail"><div className="panel-header"><div><h2>Employee details</h2><p>Click a marker to inspect</p></div></div><div className="selected-employee"><span className="large-employee-avatar" style={{ background: selected.color }}>{selected.initials}</span><div><h3>{selected.name}</h3><p>{selected.status}</p></div></div><div className="location-facts"><div><MapPin size={16} /><span><small>Current area</small><strong>{selected.area}</strong></span></div><div><Navigation size={16} /><span><small>Address</small><strong>{selected.address}</strong></span></div><div><Clock3 size={16} /><span><small>Last location update</small><strong>{selected.updated}</strong></span></div></div><button className="button-primary location-action"><Navigation size={15} />Open directions</button><div className="location-list"><h3>All employees</h3>{employees.map((employee) => <button key={employee.id} className={`location-list-item ${employee.id === selectedId ? "selected" : ""}`} onClick={() => setSelectedId(employee.id)}><span className="small-employee-avatar" style={{ background: employee.color }}>{employee.initials}</span><span><strong>{employee.name}</strong><small>{employee.area}</small></span><span className="team-live"><span />{employee.status}</span></button>)}</div></aside></div></div>; };
+const AVATAR_COLORS = ["#f1bd90", "#a9d5cb", "#d6c2ef", "#d5dfb0", "#b8d7f0"];
+
+function formatAge(iso?: string): string {
+  if (!iso) return "No update";
+  const diffSec = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+  if (diffSec < 30) return "Just now";
+  if (diffSec < 60) return `${diffSec} sec ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} min ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  return `${diffHr} hr ago`;
+}
+
+const ManagerLocation = () => {
+  const routeLocation = useLocation();
+  const initialEmployeeId = (routeLocation.state as { employeeId?: string } | null)?.employeeId || "";
+  const [locations, setLocations] = useState<LiveLocationRecord[]>([]);
+  const [selectedId, setSelectedId] = useState<string>(initialEmployeeId);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapInstanceRef = useRef<L.Map | null>(null);
+  const markersLayerRef = useRef<L.LayerGroup | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = managerService.subscribeLocations(
+      (records) => {
+        setLocations(records);
+        setSelectedId((prev) => (prev && records.some((r) => r.id === prev) ? prev : records[0]?.id || ""));
+      },
+      (error) => console.error("Location stream error:", error)
+    );
+    return unsubscribe;
+  }, []);
+
+  // Initialize Leaflet map once
+  useEffect(() => {
+    if (!mapContainerRef.current || mapInstanceRef.current) return;
+    const map = L.map(mapContainerRef.current, {
+      center: [22.7196, 75.8577], // Default center (Indore) until markers load
+      zoom: 12,
+      zoomControl: true,
+    });
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
+      maxZoom: 19,
+    }).addTo(map);
+    markersLayerRef.current = L.layerGroup().addTo(map);
+    mapInstanceRef.current = map;
+
+    return () => {
+      map.remove();
+      mapInstanceRef.current = null;
+      markersLayerRef.current = null;
+    };
+  }, []);
+
+  const fitAllMarkers = () => {
+    const map = mapInstanceRef.current;
+    if (!map || locations.length === 0) return;
+    const bounds = L.latLngBounds(locations.map((loc) => [loc.latitude, loc.longitude] as [number, number]));
+    map.fitBounds(bounds, { padding: [45, 45], maxZoom: 15 });
+  };
+
+  // Sync markers whenever locations or selection changes
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    const layer = markersLayerRef.current;
+    if (!map || !layer) return;
+
+    layer.clearLayers();
+    locations.forEach((loc, index) => {
+      const color = AVATAR_COLORS[index % AVATAR_COLORS.length];
+      const isSelected = loc.id === selectedId;
+      const initials = getInitials(loc.employeeName, "FE");
+
+      const icon = L.divIcon({
+        className: "",
+        html: `<div style="width:${isSelected ? 40 : 34}px;height:${isSelected ? 40 : 34}px;border-radius:50%;background:${color};border:3px solid ${isSelected ? "#122a2b" : "#ffffff"};display:grid;place-items:center;font-weight:800;font-size:11px;color:#172d2b;box-shadow:0 4px 12px rgba(18,42,43,.28);">${initials}</div>`,
+        iconSize: [isSelected ? 40 : 34, isSelected ? 40 : 34],
+        iconAnchor: [isSelected ? 20 : 17, isSelected ? 20 : 17],
+      });
+
+      const marker = L.marker([loc.latitude, loc.longitude], { icon });
+      marker.bindTooltip(`${loc.employeeName} (${loc.status || "idle"})`);
+      marker.on("click", () => setSelectedId(loc.id));
+      marker.addTo(layer);
+    });
+
+    if (locations.length > 0 && !selectedId) {
+      const bounds = L.latLngBounds(locations.map((l) => [l.latitude, l.longitude] as [number, number]));
+      map.fitBounds(bounds, { padding: [45, 45], maxZoom: 15 });
+    }
+  }, [locations, selectedId]);
+
+  const selected = useMemo(
+    () => locations.find((item) => item.id === selectedId) ?? locations[0] ?? null,
+    [locations, selectedId]
+  );
+
+  useEffect(() => {
+    if (selected && mapInstanceRef.current) {
+      mapInstanceRef.current.panTo([selected.latitude, selected.longitude], { animate: true });
+    }
+  }, [selected]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const fresh = await managerService.listLocations();
+      setLocations(fresh);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const openDirections = () => {
+    if (!selected) return;
+    const url = `https://www.google.com/maps/dir/?api=1&destination=${selected.latitude},${selected.longitude}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Live locations"
+        action={
+          <button className="button-primary" onClick={() => void handleRefresh()} disabled={refreshing}>
+            <RefreshCw size={14} />
+            {refreshing ? "Refreshing..." : "Refresh"}
+          </button>
+        }
+      />
+      <div className="location-layout">
+        <section className="panel map-panel">
+          <div className="map-toolbar">
+            <div>
+              <h2>Team map</h2>
+              <p>
+                <span className="map-live-dot" />
+                {locations.length} employee{locations.length === 1 ? "" : "s"} tracked · Live stream
+              </p>
+            </div>
+            <button className="button-quiet" onClick={fitAllMarkers} disabled={locations.length === 0}>
+              <LocateFixed size={14} />
+              Fit all
+            </button>
+          </div>
+          <div
+            ref={mapContainerRef}
+            className="location-map"
+            aria-label="Employee location map"
+            style={{ zIndex: 1 }}
+          />
+          <div className="map-legend">
+            <span>
+              <i className="legend-active" />
+              Active tracking
+            </span>
+            <span>
+              <i className="legend-complete" />
+              In meeting / Reached
+            </span>
+            <span>
+              <i className="legend-idle" />
+              Idle / Ended
+            </span>
+          </div>
+        </section>
+
+        <aside className="panel location-detail">
+          <div className="panel-header">
+            <div>
+              <h2>Employee details</h2>
+              <p>Click a marker to inspect</p>
+            </div>
+          </div>
+          {selected ? (
+            <>
+              <div className="selected-employee">
+                <span
+                  className="large-employee-avatar"
+                  style={{ background: AVATAR_COLORS[0] }}
+                >
+                  {getInitials(selected.employeeName, "FE")}
+                </span>
+                <div>
+                  <h3>{selected.employeeName}</h3>
+                  <p style={{ textTransform: "capitalize" }}>{selected.status || "idle"}</p>
+                </div>
+              </div>
+              <div className="location-facts">
+                <div>
+                  <MapPin size={16} />
+                  <span>
+                    <small>Coordinates</small>
+                    <strong>
+                      {selected.latitude.toFixed(5)}, {selected.longitude.toFixed(5)}
+                    </strong>
+                  </span>
+                </div>
+                <div>
+                  <Navigation size={16} />
+                  <span>
+                    <small>Accuracy</small>
+                    <strong>
+                      {typeof selected.accuracy === "number"
+                        ? `±${Math.round(selected.accuracy)} m`
+                        : "Standard"}
+                    </strong>
+                  </span>
+                </div>
+                <div>
+                  <Clock3 size={16} />
+                  <span>
+                    <small>Last location update</small>
+                    <strong>{formatAge(selected.updatedAt)}</strong>
+                  </span>
+                </div>
+              </div>
+              <button className="button-primary location-action" onClick={openDirections}>
+                <Navigation size={15} />
+                Open directions
+              </button>
+            </>
+          ) : (
+            <div className="schedule-empty">
+              No live GPS locations published yet. Employees appear here once they start their field day.
+            </div>
+          )}
+
+          <div className="location-list">
+            <h3>All employees ({locations.length})</h3>
+            {locations.map((loc, index) => (
+              <button
+                key={loc.id}
+                className={`location-list-item ${loc.id === selected?.id ? "selected" : ""}`}
+                onClick={() => setSelectedId(loc.id)}
+              >
+                <span
+                  className="small-employee-avatar"
+                  style={{ background: AVATAR_COLORS[index % AVATAR_COLORS.length] }}
+                >
+                  {getInitials(loc.employeeName, "FE")}
+                </span>
+                <span>
+                  <strong>{loc.employeeName}</strong>
+                  <small>{formatAge(loc.updatedAt)}</small>
+                </span>
+                <span className="team-live" style={{ textTransform: "capitalize" }}>
+                  <span />
+                  {loc.status || "idle"}
+                </span>
+              </button>
+            ))}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+};
+
 export default ManagerLocation;

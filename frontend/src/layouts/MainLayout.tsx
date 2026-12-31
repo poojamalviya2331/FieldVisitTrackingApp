@@ -18,6 +18,7 @@ import {
 import { useState } from "react";
 import { ROLE_LABELS } from "../constants/app";
 import { formatLongDate, getInitials } from "../utils/dateUtils";
+import { NotificationBell } from "../components/common/NotificationBell";
 
 const MainLayout = () => {
   useNetworkStatus();
@@ -129,6 +130,7 @@ const MainLayout = () => {
               />
               {syncLabel}
             </span>
+            <NotificationBell />
             <div className="top-user-card">
               <span className="header-avatar">{userInitials}</span>
               <span>

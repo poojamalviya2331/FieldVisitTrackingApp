@@ -1,9 +1,264 @@
-import { Activity, AlertCircle, CheckCircle2, Clock3, MapPin, Navigation, TrendingUp, Users } from "lucide-react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import {
+  AlertCircle,
+  CalendarPlus,
+  MapPin,
+  Navigation,
+  TrendingUp,
+  Users,
+} from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 import { PageHeader, StatCard, VisitStatus } from "../../components/ui";
+import { useAuthStore } from "../../store/authStore";
+import { managerService, type LiveLocationRecord } from "../../services/api/managerService";
+import { formatDisplayTime, getInitials, getTodayKey } from "../../utils/dateUtils";
+import type { Employee } from "../../types/auth.types";
+import type { ScheduleClient } from "../../types/visit.types";
 
-const team = [{ name: "Pooja Malviya", initials: "PM", visits: "3 / 4", status: "On visit", color: "#f1bd90" }, { name: "Amit Verma", initials: "AV", visits: "5 / 5", status: "Completed", color: "#a9d5cb" }, { name: "Neha Jain", initials: "NJ", visits: "2 / 4", status: "Traveling", color: "#d6c2ef" }, { name: "Sanjay Patel", initials: "SP", visits: "0 / 3", status: "Not started", color: "#d5dfb0" }];
-const visits = [{ time: "11:30 AM", client: "Kavya Retail Store", employee: "Pooja Malviya", status: "meeting" }, { time: "12:00 PM", client: "Mohan Agencies", employee: "Neha Jain", status: "traveling" }, { time: "02:00 PM", client: "Sharma Distributors", employee: "Pooja Malviya", status: "scheduled" }, { time: "04:30 PM", client: "Narmada Traders", employee: "Sanjay Patel", status: "scheduled" }];
-const ManagerDashboard = () => <div><PageHeader eyebrow="Friday, 26 December 2026" title="Good morning, Rajiv" description="Here is how your field team is performing today." action={<Link className="button-primary" to="/manager/reports"><TrendingUp size={15} />View reports</Link>} /><div className="stat-grid"><StatCard label="Team members" value="12" hint="9 active today" tone="blue" icon={<Users size={15} />} /><StatCard label="Visits today" value="26" hint="18 completed · 8 remaining" tone="lime" icon={<MapPin size={15} />} /><StatCard label="Completion rate" value="69%" hint="+8% from yesterday" tone="teal" icon={<TrendingUp size={15} />} /><StatCard label="Needs attention" value="3" hint="Delayed or unsynced" tone="orange" icon={<AlertCircle size={15} />} /></div><div className="content-grid"><section className="panel"><div className="panel-header"><div><h2>Live team activity</h2><p>Current status of field executives</p></div><Link className="panel-link" to="/manager/team">View all team →</Link></div><div className="team-list">{team.map((person) => <div className="team-row" key={person.name}><span className="team-avatar" style={{ background: person.color }}>{person.initials}</span><span><strong>{person.name}</strong><small>{person.visits} visits today</small></span><span className={`team-live ${person.status === "Completed" ? "team-done" : ""}`}><span />{person.status}</span><Navigation size={15} className="team-arrow" /></div>)}</div></section><section className="panel"><div className="panel-header"><div><h2>Operations health</h2><p>System status at a glance</p></div></div><div className="health-list"><div><CheckCircle2 size={17} /><span><strong>GPS tracking</strong><small>9 employees active</small></span><b>Healthy</b></div><div><Activity size={17} /><span><strong>Live sync</strong><small>Last update 1 min ago</small></span><b>Healthy</b></div><div><Clock3 size={17} /><span><strong>Pending records</strong><small>3 records waiting</small></span><b className="health-warning">Review</b></div></div></section></div><section className="panel manager-visits"><div className="panel-header"><div><h2>Upcoming visits</h2><p>Next scheduled field activities across the team</p></div><Link className="panel-link" to="/manager/visits">View all visits →</Link></div><div className="table-wrap"><table className="data-table"><thead><tr><th>Time</th><th>Client</th><th>Employee</th><th>Status</th></tr></thead><tbody>{visits.map((visit) => <tr key={visit.client}><td><strong>{visit.time}</strong></td><td><strong>{visit.client}</strong></td><td>{visit.employee}</td><td><VisitStatus status={visit.status} /></td></tr>)}</tbody></table></div></section></div>;
+const AVATAR_COLORS = ["#f1bd90", "#a9d5cb", "#d6c2ef", "#d5dfb0", "#b8d7f0"];
+
+const ManagerDashboard = () => {
+  const user = useAuthStore((state) => state.user);
+  const navigate = useNavigate();
+  const [team, setTeam] = useState<Employee[]>([]);
+  const [visits, setVisits] = useState<ScheduleClient[]>([]);
+  const [locations, setLocations] = useState<LiveLocationRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [syncError, setSyncError] = useState("");
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    let active = true;
+    void managerService
+      .listTeamMembers()
+      .then((members) => {
+        if (active) setTeam(members);
+      })
+      .catch((error) => {
+        console.error("Failed to load team members:", error);
+      });
+
+    const unsubVisits = managerService.subscribeTeamVisits(
+      (allVisits) => {
+        if (!active) return;
+        setVisits(allVisits);
+        setLoading(false);
+        setSyncError("");
+      },
+      (error) => {
+        if (!active) return;
+        console.error("Failed to load team visits:", error);
+        setLoading(false);
+        setSyncError(
+          (error as { message?: string }).message ||
+            "Permission denied reading team visits. Deploy updated firestore.rules."
+        );
+      }
+    );
+
+    const unsubLocations = managerService.subscribeLocations((locs) => {
+      if (!active) return;
+      setLocations(locs);
+      setNowMs(Date.now());
+    });
+
+    return () => {
+      active = false;
+      unsubVisits();
+      unsubLocations();
+    };
+  }, []);
+
+  const todayKey = getTodayKey();
+  const todayVisits = visits.filter((v) => v.visitDate === todayKey);
+  const completedToday = todayVisits.filter((v) => v.status === "completed").length;
+  const remainingToday = todayVisits.length - completedToday;
+  const completionRate = todayVisits.length
+    ? Math.round((completedToday / todayVisits.length) * 100)
+    : 0;
+
+  const activeLocationCount = locations.filter((loc) => {
+    if (!loc.updatedAt || loc.status === "ended") return false;
+    return (nowMs - new Date(loc.updatedAt).getTime()) / 60000 <= 30;
+  }).length;
+
+  const staleGpsCount = locations.filter((loc) => {
+    if (!loc.updatedAt || loc.status === "ended") return false;
+    return (nowMs - new Date(loc.updatedAt).getTime()) / 60000 > 30;
+  }).length;
+
+  const upcomingVisits = todayVisits
+    .filter((v) => v.status !== "completed")
+    .slice(0, 6);
+
+  const firstName = user?.name?.trim().split(/\s+/)[0] || "Manager";
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+
+  return (
+    <div>
+      <PageHeader
+        title={`${greeting}, ${firstName}`}
+        action={
+          <>
+            <Link className="button-quiet" to="/manager/schedule">
+              <CalendarPlus size={15} />
+              Assign visit
+            </Link>
+            <Link className="button-primary" to="/manager/location">
+              <Navigation size={15} />
+              Live map
+            </Link>
+          </>
+        }
+      />
+      {syncError && (
+        <div className="notice" style={{ marginBottom: 14 }}>
+          <span>!</span>
+          <div>
+            <strong>Firestore permissions update required</strong>
+            {syncError}
+          </div>
+        </div>
+      )}
+      <div className="stat-grid">
+        <StatCard
+          label="Team members"
+          value={team.length}
+          hint={`${activeLocationCount} active GPS`}
+          tone="blue"
+          icon={<Users size={15} />}
+        />
+        <StatCard
+          label="Visits today"
+          value={todayVisits.length}
+          hint={`${completedToday} done · ${remainingToday} pending`}
+          tone="lime"
+          icon={<MapPin size={15} />}
+        />
+        <StatCard
+          label="Completion rate"
+          value={`${completionRate}%`}
+          hint="Today"
+          tone="teal"
+          icon={<TrendingUp size={15} />}
+        />
+        <StatCard
+          label="Stale GPS"
+          value={staleGpsCount}
+          hint={staleGpsCount ? ">30m since update" : "All feeds current"}
+          tone="orange"
+          icon={<AlertCircle size={15} />}
+        />
+      </div>
+
+      <div className="content-grid">
+        <section className="panel">
+          <div className="panel-header">
+            <div>
+              <h2>Team status</h2>
+              <p>Click an employee to view live location</p>
+            </div>
+            <Link className="panel-link" to="/manager/team">
+              All team
+            </Link>
+          </div>
+          <div className="team-list">
+            {loading ? (
+              <div className="schedule-empty">Loading team...</div>
+            ) : team.length === 0 ? (
+              <div className="schedule-empty">No employees found.</div>
+            ) : (
+              team.slice(0, 6).map((person, index) => {
+                const personVisits = todayVisits.filter((v) => v.employeeId === person.id);
+                const doneCount = personVisits.filter((v) => v.status === "completed").length;
+                const loc = locations.find((l) => l.employeeId === person.id);
+                const statusText =
+                  loc?.status === "meeting"
+                    ? "In meeting"
+                    : loc?.status === "traveling"
+                      ? "Traveling"
+                      : loc?.status === "reached"
+                        ? "Reached"
+                        : personVisits.length > 0 && doneCount === personVisits.length
+                          ? "Completed"
+                          : "Idle";
+                return (
+                  <button
+                    type="button"
+                    className="team-row dashboard-visit-button"
+                    key={person.id}
+                    onClick={() =>
+                      navigate("/manager/location", { state: { employeeId: person.id } })
+                    }
+                  >
+                    <span
+                      className="team-avatar"
+                      style={{ background: AVATAR_COLORS[index % AVATAR_COLORS.length] }}
+                    >
+                      {getInitials(person.name, "FE")}
+                    </span>
+                    <span>
+                      <strong>{person.name}</strong>
+                      <small>
+                        {doneCount} / {personVisits.length} visits
+                      </small>
+                    </span>
+                    <span
+                      className={`team-live ${statusText === "Completed" ? "team-done" : ""}`}
+                    >
+                      <span />
+                      {statusText}
+                    </span>
+                    <Navigation size={15} className="team-arrow" />
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </section>
+
+        <section className="panel">
+          <div className="panel-header">
+            <div>
+              <h2>Today&apos;s visits</h2>
+              <p>{upcomingVisits.length} remaining</p>
+            </div>
+            <Link className="panel-link" to="/manager/visits">
+              All visits
+            </Link>
+          </div>
+          <div className="visit-list">
+            {upcomingVisits.length === 0 ? (
+              <div className="schedule-empty">No upcoming visits for today.</div>
+            ) : (
+              upcomingVisits.map((visit) => {
+                const empName =
+                  visit.employeeName ||
+                  team.find((t) => t.id === visit.employeeId)?.name ||
+                  "Employee";
+                return (
+                  <button
+                    type="button"
+                    className="visit-row dashboard-visit-button"
+                    key={visit.id}
+                    onClick={() => navigate("/manager/visits")}
+                  >
+                    <span className="visit-time">{formatDisplayTime(visit.plannedTime)}</span>
+                    <span>
+                      <p className="client-name">{visit.clientName}</p>
+                      <small className="client-address">{empName} · {visit.address}</small>
+                    </span>
+                    <VisitStatus status={visit.status} />
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};
 
 export default ManagerDashboard;

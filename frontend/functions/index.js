@@ -11,6 +11,7 @@ const {
   assignManager,
   setUserActiveStatus,
 } = require("./src/auth/userManagement");
+const { onTaskCreated, onVisitCreated } = require("./src/notifications/triggers");
 
 exports.requestEmailOtp = requestEmailOtp;
 exports.verifyEmailOtp = verifyEmailOtp;
@@ -18,3 +19,5 @@ exports.syncMyClaims = syncMyClaims;
 exports.setUserRole = setUserRole;
 exports.assignManager = assignManager;
 exports.setUserActiveStatus = setUserActiveStatus;
+exports.onTaskCreated = onTaskCreated;
+exports.onVisitCreated = onVisitCreated;

@@ -47,7 +47,7 @@ interface VisitState {
   updateClient: (id: string, client: Partial<ScheduleClient>) => Promise<void>;
   removeClient: (id: string) => Promise<void>;
   updateClientStatus: (id: string, status: VisitStatus, geo?: GeoPoint) => Promise<void>;
-  startFieldActivity: (geo?: GeoPoint) => Promise<void>;
+  startFieldActivity: (geo?: GeoPoint, clientId?: string | null) => Promise<void>;
   endFieldActivity: (geo?: GeoPoint) => Promise<void>;
   setCurrentClient: (id: string | null) => Promise<void>;
   markReturnReached: () => Promise<void>;
@@ -113,13 +113,14 @@ export const useVisitStore = create<VisitState>()(
         set((state) => ({ schedule: state.schedule.filter((item) => item.id !== id) }));
       },
       updateClientStatus: async (id, status, geo) => {
-        const updated = await withSync(() => fieldService.updateVisitStatus(id, status, geo));
+        const existing = useVisitStore.getState().schedule.find((item) => item.id === id);
+        const updated = await withSync(() => fieldService.updateVisitStatus(id, status, geo, existing));
         set((state) => ({
-          schedule: state.schedule.map((item) => (item.id === id ? updated : item)),
+          schedule: state.schedule.map((item) => (item.id === id ? { ...item, ...updated } : item)),
         }));
       },
-      startFieldActivity: async (geo) => {
-        const activity = await withSync(() => fieldService.startActivity(geo));
+      startFieldActivity: async (geo, clientId = null) => {
+        const activity = await withSync(() => fieldService.startActivityWithClient(clientId, geo));
         set({ fieldActivity: activity });
       },
       endFieldActivity: async (geo) => {

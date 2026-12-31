@@ -47,10 +47,15 @@ const Dashboard = () => {
   const pages = Array.from({ length: pageCount }, (_, index) => index + 1);
 
   const startVisit = async (id: string) => {
-    if (!fieldActivity.isActive) {
-      await startFieldActivity();
+    try {
+      if (!fieldActivity.isActive) {
+        await startFieldActivity(undefined, id);
+      } else {
+        await setCurrentClient(id);
+      }
+    } catch (error) {
+      console.error("Failed to start visit:", error);
     }
-    await setCurrentClient(id);
     navigate("/visits/active");
   };
   const deleteVisit = (id: string, name: string) => setDeleteTarget({ id, clientName: name });

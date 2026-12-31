@@ -1,12 +1,16 @@
 import { useState } from "react";
 import {
   BarChart3,
+  Building2,
   CalendarDays,
+  ClipboardCheck,
   LayoutDashboard,
   LogOut,
   MapPin,
   Menu,
   Navigation,
+  Settings,
+  ShieldCheck,
   Users,
   X,
 } from "lucide-react";
@@ -14,6 +18,7 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { ROLE_LABELS } from "../constants/app";
 import { formatLongDate, getInitials } from "../utils/dateUtils";
+import { NotificationBell } from "../components/common/NotificationBell";
 
 const ManagerLayout = () => {
   const logout = useAuthStore((state) => state.logout);
@@ -25,6 +30,7 @@ const ManagerLayout = () => {
   const userName = user?.name || "Manager";
   const userInitials = getInitials(user?.name, "MG");
   const userRoleLabel = user?.role ? ROLE_LABELS[user.role] : "Manager";
+  const isAdmin = user?.role === "admin";
 
   const handleLogout = async () => {
     await logout();
@@ -41,6 +47,7 @@ const ManagerLayout = () => {
           </span>
         </div>
         <nav onClick={closeMenu}>
+          <p className="nav-label">Management</p>
           <NavLink to="/manager/dashboard">
             <LayoutDashboard size={18} />
             Overview
@@ -65,6 +72,31 @@ const ManagerLayout = () => {
             <BarChart3 size={18} />
             Reports
           </NavLink>
+          {isAdmin && (
+            <>
+              <p className="nav-label nav-label-spaced">Administration</p>
+              <NavLink to="/admin/dashboard">
+                <ShieldCheck size={18} />
+                Admin console
+              </NavLink>
+              <NavLink to="/admin/users">
+                <Users size={18} />
+                Users &amp; roles
+              </NavLink>
+              <NavLink to="/admin/clients">
+                <Building2 size={18} />
+                Clients
+              </NavLink>
+              <NavLink to="/admin/settings">
+                <Settings size={18} />
+                Settings
+              </NavLink>
+              <NavLink to="/admin/audit-logs">
+                <ClipboardCheck size={18} />
+                Audit logs
+              </NavLink>
+            </>
+          )}
         </nav>
         <div className="sidebar-bottom">
           <button className="logout-button" onClick={handleLogout}>
@@ -87,6 +119,7 @@ const ManagerLayout = () => {
               <span />
               Live data
             </span>
+            <NotificationBell />
             <div className="top-user-card">
               <span className="header-avatar manager-avatar">{userInitials}</span>
               <span>
