@@ -1,0 +1,59 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userRole() {
+      return signedIn() && 'role' in request.auth.token
+        ? request.auth.token.role
+        : 'employee';
+    }
+
+    function isManagerOrAdmin() {
+      return userRole() in ['manager', 'admin'];
+    }
+
+    function isAllowedAttachmentType() {
+      return request.resource.contentType.matches('image/.*')
+        || request.resource.contentType == 'application/pdf'
+        || request.resource.contentType == 'application/msword'
+        || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        || request.resource.contentType == 'application/vnd.ms-excel'
+        || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    }
+
+    // User profile avatars (max 5 MB, images only)
+    match /users/{userId}/avatar/{fileName} {
+      allow read: if signedIn();
+      allow write: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if signedIn() && (request.auth.uid == userId || userRole() == 'admin');
+    }
+
+    // Visit attachments (max 10 MB, images/PDF/Office)
+    match /visits/{employeeId}/{visitId}/attachments/{fileName} {
+      allow read: if signedIn() && (request.auth.uid == employeeId || isManagerOrAdmin());
+      allow write: if signedIn()
+        && request.auth.uid == employeeId
+        && request.resource.size <= 10 * 1024 * 1024
+        && isAllowedAttachmentType();
+      allow delete: if signedIn() && (request.auth.uid == employeeId || userRole() == 'admin');
+    }
+
+    // Server-generated reports (read-only for managers/admins)
+    match /reports/{allPaths=**} {
+      allow read: if isManagerOrAdmin();
+      allow write: if false;
+    }
+
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

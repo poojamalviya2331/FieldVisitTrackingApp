@@ -1,24 +1,240 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
-    function isManager() { return signedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['manager', 'admin']; }
-    function owner() { return signedIn() && resource.data.employeeId == request.auth.uid; }
+
+    // ---- Auth & Role Helpers ----
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserDoc() {
+      return signedIn() && exists(userDocPath(request.auth.uid));
+    }
+
+    // Prefer Auth Custom Claims (fast, zero extra reads); fall back to the
+    // immutable-by-self users/{uid}.role field for existing accounts prior to
+    // claim refresh.
+    function userRole() {
+      return !signedIn()
+        ? ''
+        : ('role' in request.auth.token
+            ? request.auth.token.role
+            : (hasUserDoc() ? get(userDocPath(request.auth.uid)).data.role : 'employee'));
+    }
+
+    function isActiveUser() {
+      return signedIn() && (!hasUserDoc() || get(userDocPath(request.auth.uid)).data.get('isActive', true) == true);
+    }
+
+    function isAdmin() {
+      return isActiveUser() && userRole() == 'admin';
+    }
+
+    function isManager() {
+      return isActiveUser() && userRole() == 'manager';
+    }
+
+    function isManagerOrAdmin() {
+      return isAdmin() || isManager();
+    }
+
+    function isOwner(uid) {
+      return isActiveUser() && request.auth.uid == uid;
+    }
+
+    function isTeamManagerOf(employeeUid) {
+      return isManager()
+        && exists(userDocPath(employeeUid))
+        && get(userDocPath(employeeUid)).data.get('managerId', null) == request.auth.uid;
+    }
+
+    function managesDoc() {
+      return isAdmin()
+        || (isManager() && (
+              resource.data.get('managerId', null) == request.auth.uid
+              || isTeamManagerOf(resource.data.employeeId)
+           ));
+    }
+
+    // Fields a regular user is allowed to update on their own profile.
+    function onlySelfEditableUserFields() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['name', 'phone', 'photoUrl', 'fcmTokens', 'lastLoginAt', 'updatedAt']);
+    }
+
+    // ---- Users ----
     match /users/{userId} {
-      allow read: if signedIn() && request.auth.uid == userId;
-      allow create: if signedIn() && request.auth.uid == userId;
-      allow update: if signedIn() && request.auth.uid == userId;
+      // Self can read own doc; Admin reads all; Manager reads employees assigned to them
+      // or (for legacy docs without managerId yet) employees in general.
+      allow read: if isOwner(userId)
+        || isAdmin()
+        || (isManager() && (
+              resource.data.get('managerId', null) == request.auth.uid
+              || resource.data.get('role', 'employee') == 'employee'
+           ));
+
+      // Self-registration ALWAYS starts as role 'employee' and isActive true.
+      allow create: if isOwner(userId)
+        && request.resource.data.role == 'employee'
+        && request.resource.data.get('isActive', true) == true
+        && request.resource.data.get('managerId', null) == null
+        && request.resource.data.id == userId;
+
+      // Users cannot escalate role, toggle isActive, or reassign managerId.
+      // Only Admin (preferably via Cloud Function) may modify privileged fields.
+      allow update: if isAdmin()
+        || (isOwner(userId)
+            && onlySelfEditableUserFields()
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.get('isActive', true) == resource.data.get('isActive', true));
+
+      allow delete: if isAdmin();
     }
+
+    // ---- Clients (Master Directory) ----
+    match /clients/{clientId} {
+      allow read: if isActiveUser()
+        && (isManagerOrAdmin() || request.auth.uid in resource.data.get('assignedEmployeeIds', []) || resource.data.get('createdBy', '') == request.auth.uid);
+      allow create: if isActiveUser();
+      allow update: if isManagerOrAdmin() || (isActiveUser() && resource.data.get('createdBy', '') == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+
+    // ---- Visits ----
     match /visits/{visitId} {
-      allow read: if signedIn() && (resource.data.employeeId == request.auth.uid || isManager());
-      allow update: if signedIn() && (request.resource.data.employeeId == request.auth.uid || isManager());
-      allow delete: if signedIn() && (resource.data.employeeId == request.auth.uid || isManager());
-      allow create: if signedIn() && request.resource.data.employeeId == request.auth.uid;
+      allow read: if isActiveUser()
+        && (resource.data.employeeId == request.auth.uid || managesDoc());
+
+      allow create: if isActiveUser()
+        && (
+             request.resource.data.employeeId == request.auth.uid
+             || isManagerOrAdmin()
+           );
+
+      // Employees cannot reassign ownership or managerId.
+      allow update: if isActiveUser()
+        && (
+             managesDoc()
+             || (resource.data.employeeId == request.auth.uid
+                 && request.resource.data.employeeId == resource.data.employeeId
+                 && request.resource.data.get('managerId', null) == resource.data.get('managerId', null))
+           );
+
+      allow delete: if isActiveUser()
+        && (resource.data.employeeId == request.auth.uid || managesDoc());
     }
-    match /visitNotes/{noteId} { allow read, write: if signedIn() && (resource.data.employeeId == request.auth.uid || request.resource.data.employeeId == request.auth.uid || isManager()); }
-    match /tasks/{taskId} { allow read: if signedIn() && (resource.data.assignedTo == request.auth.uid || resource.data.assignedBy == request.auth.uid || isManager()); allow create: if isManager(); allow update: if signedIn() && (resource.data.assignedTo == request.auth.uid || isManager()); }
-    match /fieldActivities/{userId} { allow read, write: if signedIn() && (request.auth.uid == userId || isManager()); }
-    match /dailyNotes/{noteId} { allow read, write: if signedIn() && (resource.data.employeeId == request.auth.uid || request.resource.data.employeeId == request.auth.uid || isManager()); }
-    match /locations/{userId} { allow read: if isManager() || (signedIn() && request.auth.uid == userId); allow write: if signedIn() && request.auth.uid == userId; }
+
+    // ---- Visit Notes ----
+    match /visitNotes/{noteId} {
+      allow read: if isActiveUser()
+        && (resource.data.employeeId == request.auth.uid || managesDoc());
+
+      allow create: if isActiveUser()
+        && request.resource.data.employeeId == request.auth.uid
+        && (!('attachmentFiles' in request.resource.data) || request.resource.data.attachmentFiles.size() <= 10);
+
+      allow update: if isActiveUser()
+        && (
+             isAdmin()
+             || (resource.data.employeeId == request.auth.uid
+                 && request.resource.data.employeeId == resource.data.employeeId)
+           );
+
+      allow delete: if isAdmin() || (isActiveUser() && resource.data.employeeId == request.auth.uid);
+    }
+
+    // ---- Field Activities (current doc + daily history subcollection) ----
+    match /fieldActivities/{userId} {
+      allow read: if isOwner(userId) || isAdmin() || isTeamManagerOf(userId);
+      allow write: if isOwner(userId);
+
+      match /days/{dateKey} {
+        allow read: if isOwner(userId) || isAdmin() || isTeamManagerOf(userId);
+        allow write: if isOwner(userId);
+      }
+    }
+
+    // ---- Daily Notes ----
+    match /dailyNotes/{noteId} {
+      allow read: if isActiveUser()
+        && (resource.data.employeeId == request.auth.uid || managesDoc());
+      allow create: if isActiveUser()
+        && request.resource.data.employeeId == request.auth.uid;
+      allow update, delete: if isActiveUser()
+        && (resource.data.employeeId == request.auth.uid || isAdmin());
+    }
+
+    // ---- Tasks ----
+    match /tasks/{taskId} {
+      allow read: if isActiveUser()
+        && (
+             resource.data.assignedTo == request.auth.uid
+             || resource.data.assignedBy == request.auth.uid
+             || isAdmin()
+             || (isManager() && resource.data.get('managerId', null) == request.auth.uid)
+           );
+
+      allow create: if isManagerOrAdmin()
+        && request.resource.data.assignedBy == request.auth.uid;
+
+      // Assigned employees may only progress task status and completion details.
+      allow update: if isManagerOrAdmin()
+        || (
+             isActiveUser()
+             && resource.data.assignedTo == request.auth.uid
+             && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['status', 'completedAt', 'completionNote', 'updatedAt'])
+           );
+
+      allow delete: if isAdmin() || (isManager() && resource.data.assignedBy == request.auth.uid);
+    }
+
+    // ---- Live Locations (+ optional history breadcrumbs) ----
+    match /locations/{userId} {
+      allow read: if isOwner(userId) || isAdmin() || isManager();
+      allow write: if isOwner(userId)
+        && request.resource.data.employeeId == request.auth.uid;
+
+      match /history/{pointId} {
+        allow read: if isOwner(userId) || isAdmin() || isTeamManagerOf(userId);
+        allow create: if isOwner(userId);
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // ---- Notifications ----
+    match /notifications/{notificationId} {
+      allow read: if isActiveUser() && resource.data.recipientId == request.auth.uid;
+      allow update: if isActiveUser()
+        && resource.data.recipientId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if isActiveUser() && resource.data.recipientId == request.auth.uid;
+      allow create: if false; // Cloud Functions only
+    }
+
+    // ---- Organization Settings ----
+    match /settings/{settingId} {
+      allow read: if isActiveUser();
+      allow write: if isAdmin();
+    }
+
+    // ---- Server-Only Collections ----
+    match /emailOtps/{docId} {
+      allow read, write: if false;
+    }
+
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
   }
 }

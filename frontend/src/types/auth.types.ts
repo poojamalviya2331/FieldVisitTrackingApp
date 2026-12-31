@@ -6,4 +6,8 @@ export interface Employee {
   email: string;
   role: EmployeeRole;
   phone?: string;
+  photoUrl?: string;
+  designation?: string;
+  managerId?: string | null;
+  isActive?: boolean;
 }

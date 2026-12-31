@@ -2,19 +2,24 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { BarChart3, CalendarDays, ClipboardList, FileText, LayoutDashboard, LogOut, Menu, Navigation, RefreshCw, Route, X } from "lucide-react";
 import { useState } from "react";
+import { ROLE_LABELS } from "../constants/app";
+import { formatLongDate, getInitials } from "../utils/dateUtils";
 
 const MainLayout = () => {
   const logout = useAuthStore((state) => state.logout);
   const user = useAuthStore((state) => state.user);
-    const navigate = useNavigate();
-    const location = useLocation();
-    const [menuOpen, setMenuOpen] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
 
-    const handleLogout = () => {
-    logout();
-    navigate("/login");
-    };
-  const currentDate = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "short", year: "numeric" }).format(new Date());
+  const handleLogout = async () => {
+    await logout();
+    navigate("/login", { replace: true });
+  };
+  const currentDate = formatLongDate(new Date());
+  const userName = user?.name || "Field Executive";
+  const userInitials = getInitials(user?.name, "FE");
+  const userRoleLabel = user?.role ? ROLE_LABELS[user.role] : "Field executive";
 
   const closeMenu = () => setMenuOpen(false);
   const modalFrom = (location.state as { from?: string } | null)?.from;
@@ -37,7 +42,7 @@ const MainLayout = () => {
       <main className="main-content">
         <header className="top-header">
           <button className="mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle menu">{menuOpen ? <X /> : <Menu />}</button><div><p className="manager-date">{currentDate}</p></div>
-          <div className="header-right"><span className="sync-indicator"><span />All changes synced</span><div className="top-user-card"><span className="header-avatar">PM</span><span><strong>{user?.name ?? "Pooja Malviya"}</strong><small>Field executive</small></span></div></div>
+          <div className="header-right"><span className="sync-indicator"><span />All changes synced</span><div className="top-user-card"><span className="header-avatar">{userInitials}</span><span><strong>{userName}</strong><small>{userRoleLabel}</small></span></div></div>
         </header>
         <section className="page-content">
           <Outlet />

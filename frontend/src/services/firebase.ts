@@ -1,21 +1,79 @@
-import { getAuth, type Auth } from "firebase/auth";
-import { initializeFirestore, type Firestore } from "firebase/firestore";
+import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
+import { getAuth, GoogleAuthProvider, type Auth } from "firebase/auth";
+import {
+  initializeFirestore,
+  getFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+} from "firebase/firestore";
 import { getFunctions, type Functions } from "firebase/functions";
-import { initializeApp } from "firebase/app";
+import { getStorage, type FirebaseStorage } from "firebase/storage";
+import { getMessaging, isSupported, type Messaging } from "firebase/messaging";
+import { FIREBASE_ENV } from "../config/env";
 
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyBzQko3FP_uiHhN9M08D2Ddllce-Oi2KOU",
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "field-visit-tracking.firebaseapp.com",
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "field-visit-tracking",
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "field-visit-tracking.firebasestorage.app",
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "915317603217",
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:915317603217:web:55ff1f1248fd0ec17b3830",
-};
+const requiredKeys: Array<keyof typeof FIREBASE_ENV> = [
+  "apiKey",
+  "authDomain",
+  "projectId",
+  "storageBucket",
+  "messagingSenderId",
+  "appId",
+];
 
-export const isFirebaseConfigured = true;
-const firebaseApp = initializeApp(firebaseConfig);
+const missingKeys = requiredKeys.filter((key) => !FIREBASE_ENV[key]);
+
+export const isFirebaseConfigured = missingKeys.length === 0;
+
+if (!isFirebaseConfigured) {
+  console.error(
+    `Firebase environment variables missing (${missingKeys.join(", ")}). Check frontend/.env.`
+  );
+}
+
+const firebaseApp: FirebaseApp = getApps().length
+  ? getApp()
+  : initializeApp({
+      apiKey: FIREBASE_ENV.apiKey,
+      authDomain: FIREBASE_ENV.authDomain,
+      projectId: FIREBASE_ENV.projectId,
+      storageBucket: FIREBASE_ENV.storageBucket,
+      messagingSenderId: FIREBASE_ENV.messagingSenderId,
+      appId: FIREBASE_ENV.appId,
+      ...(FIREBASE_ENV.measurementId ? { measurementId: FIREBASE_ENV.measurementId } : {}),
+    });
+
 export const firebaseAuth: Auth = getAuth(firebaseApp);
-export const firestore: Firestore = initializeFirestore(firebaseApp, {
-  experimentalForceLongPolling: true,
-});
+
+export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: "select_account" });
+
+function createFirestore(): Firestore {
+  try {
+    return initializeFirestore(firebaseApp, {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+      experimentalForceLongPolling: true,
+    });
+  } catch {
+    return getFirestore(firebaseApp);
+  }
+}
+
+export const firestore: Firestore = createFirestore();
 export const firebaseFunctions: Functions = getFunctions(firebaseApp, "us-central1");
+export const firebaseStorage: FirebaseStorage = getStorage(firebaseApp);
+
+let messagingPromise: Promise<Messaging | null> | null = null;
+
+export function getFirebaseMessaging(): Promise<Messaging | null> {
+  if (!messagingPromise) {
+    messagingPromise = isSupported()
+      .then((supported) => (supported ? getMessaging(firebaseApp) : null))
+      .catch(() => null);
+  }
+  return messagingPromise;
+}
+
+export { firebaseApp };
