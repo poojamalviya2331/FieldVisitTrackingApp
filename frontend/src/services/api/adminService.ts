@@ -11,8 +11,7 @@ import {
   setDoc,
   type DocumentData,
 } from "firebase/firestore";
-import { httpsCallable } from "firebase/functions";
-import { firebaseAuth, firebaseFunctions, firestore } from "../firebase";
+import { firebaseAuth, firestore } from "../firebase";
 import type { Employee, EmployeeRole } from "../../types/auth.types";
 
 export interface ClientDirectoryItem {
@@ -69,27 +68,15 @@ export const adminService = {
   },
 
   async setUserRole(uid: string, role: EmployeeRole): Promise<void> {
-    const call = httpsCallable<{ uid: string; role: EmployeeRole }, { success: boolean }>(
-      firebaseFunctions,
-      "setUserRole"
-    );
-    await call({ uid, role });
+    await setDoc(doc(firestore, "users", uid), { role, updatedAt: serverTimestamp() }, { merge: true });
   },
 
   async assignManager(uid: string, managerId: string | null): Promise<void> {
-    const call = httpsCallable<{ uid: string; managerId: string | null }, { success: boolean }>(
-      firebaseFunctions,
-      "assignManager"
-    );
-    await call({ uid, managerId });
+    await setDoc(doc(firestore, "users", uid), { managerId, updatedAt: serverTimestamp() }, { merge: true });
   },
 
   async setUserActiveStatus(uid: string, isActive: boolean): Promise<void> {
-    const call = httpsCallable<{ uid: string; isActive: boolean }, { success: boolean }>(
-      firebaseFunctions,
-      "setUserActiveStatus"
-    );
-    await call({ uid, isActive });
+    await setDoc(doc(firestore, "users", uid), { isActive, updatedAt: serverTimestamp() }, { merge: true });
   },
 
   async listClients(): Promise<ClientDirectoryItem[]> {

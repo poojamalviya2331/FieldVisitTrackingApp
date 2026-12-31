@@ -65,6 +65,7 @@ const VisitNotes = () => {
     existingNote?.requiredActions ?? []
   );
   const [validationMessages, setValidationMessages] = useState<string[]>([]);
+  const [attachmentErrors, setAttachmentErrors] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -111,11 +112,12 @@ const VisitNotes = () => {
   const addAttachments = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     if (attachments.length + files.length > MAX_ATTACHMENTS_PER_NOTE) {
-      setValidationMessages([`You can attach up to ${MAX_ATTACHMENTS_PER_NOTE} files per visit note.`]);
+      setAttachmentErrors([`You can attach up to ${MAX_ATTACHMENTS_PER_NOTE} files per visit note.`]);
       return;
     }
 
     const targetVisitId = form.clientId || existingNote?.clientId || "general";
+    setAttachmentErrors([]);
     setUploading(true);
     const errors: string[] = [];
     const uploadedNames: string[] = [];
@@ -142,7 +144,7 @@ const VisitNotes = () => {
       setAttachmentFiles((current) => [...current, ...uploadedMeta]);
     }
     if (errors.length) {
-      setValidationMessages(errors);
+      setAttachmentErrors(errors);
     }
     setUploading(false);
     if (fileInput.current) fileInput.current.value = "";
@@ -169,6 +171,8 @@ const VisitNotes = () => {
 
   const submit = async () => {
     if (activeStep !== steps.length - 1 || saving || uploading) return;
+    // Mandatory-field validation is shown only after the user presses Submit notes.
+    setValidationMessages([]);
     const missingFields = [
       !form.clientId && "Client name",
       !form.clientNumber.trim() && "Contact Person Number",
@@ -604,6 +608,13 @@ const VisitNotes = () => {
                         <X size={12} />
                       </button>
                     </span>
+                  ))}
+                </div>
+              )}
+              {attachmentErrors.length > 0 && (
+                <div className="form-error" role="alert">
+                  {attachmentErrors.map((error) => (
+                    <p key={error}>{error}</p>
                   ))}
                 </div>
               )}

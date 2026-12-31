@@ -23,19 +23,9 @@ import type { Employee } from "../../types/auth.types";
 const profile = (id: string, data: Omit<Employee, "id">): Employee => ({ id, ...data });
 
 async function syncUserClaims(firebaseUser: User): Promise<void> {
-  try {
-    const tokenResult = await firebaseUser.getIdTokenResult();
-    if (!tokenResult.claims.role) {
-      const syncClaims = httpsCallable<void, { role: Employee["role"]; isActive: boolean }>(
-        firebaseFunctions,
-        "syncMyClaims"
-      );
-      await syncClaims();
-      await firebaseUser.getIdToken(true);
-    }
-  } catch {
-    // Non-fatal: Firestore rules fall back to users/{uid}.role if Functions aren't deployed yet.
-  }
+  // Claims sync is optional. The free-plan app uses users/{uid}.role in
+  // Firestore, so login must not call an unavailable Cloud Function.
+  void firebaseUser;
 }
 
 async function ensureUserProfile(

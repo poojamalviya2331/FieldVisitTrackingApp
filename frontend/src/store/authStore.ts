@@ -2,11 +2,10 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Employee } from "../types/auth.types";
 import { authService } from "../services/api/authService";
-import { useVisitStore } from "./visitStore";
-import { useTaskStore } from "./taskStore";
-import { useNotificationStore } from "./notificationStore";
 import { notificationService } from "../services/notifications/notificationService";
 import { DEFAULT_STORE_KEYS } from "../constants/app";
+import { firestore } from "../services/firebase";
+import { waitForPendingWrites } from "firebase/firestore";
 
 interface AuthState {
   isAuthenticated: boolean;
@@ -28,18 +27,6 @@ interface AuthState {
   clearSessionLocal: () => void;
   logout: () => Promise<void>;
 }
-
-const clearUserCaches = () => {
-  useVisitStore.getState().resetDailyData();
-  useTaskStore.getState().clearTasks();
-  useNotificationStore.getState().clear();
-  try {
-    localStorage.removeItem(DEFAULT_STORE_KEYS.visits);
-    localStorage.removeItem(DEFAULT_STORE_KEYS.tasks);
-  } catch {
-    // ignore storage errors
-  }
-};
 
 export const useAuthStore = create<AuthState>()(
   persist(
@@ -109,7 +96,6 @@ export const useAuthStore = create<AuthState>()(
           const user = await authService.me();
           set({ isAuthenticated: true, user });
         } catch {
-          clearUserCaches();
           set({ isAuthenticated: false, user: null });
         }
       },
@@ -117,16 +103,32 @@ export const useAuthStore = create<AuthState>()(
       setUser: (user) => set({ isAuthenticated: true, user }),
 
       clearSessionLocal: () => {
-        clearUserCaches();
+        // Keep the local Firestore-backed cache. It is a fallback while the
+        // same account signs in again; logout never deletes server data.
         set({ isAuthenticated: false, user: null });
       },
 
       logout: async () => {
         try {
+          // Finish queued Firestore writes before clearing local user state.
+          await Promise.race([
+            waitForPendingWrites(firestore),
+            new Promise((_, reject) =>
+              window.setTimeout(
+                () => reject(new Error("Please connect to the internet before signing out.")),
+                10000
+              )
+            ),
+          ]);
+        } catch (error) {
+          throw new Error((error as { message?: string }).message || "Unable to finish data sync.");
+        }
+        try {
           await notificationService.unregisterCurrentDeviceToken();
           await authService.logout();
         } finally {
-          clearUserCaches();
+          // Do not clear visits/tasks here. They are persisted locally and in
+          // Firestore; clearing them made data appear deleted after re-login.
           set({ isAuthenticated: false, user: null });
         }
       },

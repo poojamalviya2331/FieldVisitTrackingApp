@@ -1,11 +1,6 @@
-import {
-  deleteObject,
-  getDownloadURL,
-  ref,
-  uploadBytes,
-} from "firebase/storage";
-import { firebaseAuth, firebaseStorage } from "../firebase";
+import { firebaseAuth } from "../firebase";
 import { ALLOWED_ATTACHMENT_TYPES, MAX_ATTACHMENT_BYTES, MAX_AVATAR_BYTES } from "../../constants/app";
+import { CLOUDINARY_CLOUD_NAME, CLOUDINARY_UPLOAD_PRESET } from "../../config/env";
 
 export interface UploadedAttachment {
   name: string;
@@ -19,6 +14,37 @@ function sanitizeFileName(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-100);
 }
 
+async function uploadToCloudinary(file: File, folder: string): Promise<UploadedAttachment> {
+  if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_UPLOAD_PRESET) {
+    throw new Error(
+      "Cloudinary storage is not configured. Add VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET."
+    );
+  }
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+  formData.append("folder", folder);
+  const response = await fetch(
+    `https://api.cloudinary.com/v1_1/${encodeURIComponent(CLOUDINARY_CLOUD_NAME)}/auto/upload`,
+    { method: "POST", body: formData }
+  );
+  const result = (await response.json()) as {
+    secure_url?: string;
+    public_id?: string;
+    error?: { message?: string };
+  };
+  if (!response.ok || !result.secure_url) {
+    throw new Error(result.error?.message || "Cloudinary upload failed.");
+  }
+  return {
+    name: file.name,
+    type: file.type || "application/octet-stream",
+    sizeBytes: file.size,
+    storagePath: result.public_id || `${folder}/${sanitizeFileName(file.name)}`,
+    downloadUrl: result.secure_url,
+  };
+}
+
 export const storageService = {
   async uploadVisitAttachment(visitId: string, file: File): Promise<UploadedAttachment> {
     const user = firebaseAuth.currentUser;
@@ -30,26 +56,7 @@ export const storageService = {
       throw new Error(`File type "${file.type}" is not supported.`);
     }
 
-    const safeName = `${Date.now()}_${sanitizeFileName(file.name)}`;
-    const storagePath = `visits/${user.uid}/${visitId}/attachments/${safeName}`;
-    const fileRef = ref(firebaseStorage, storagePath);
-
-    await uploadBytes(fileRef, file, {
-      contentType: file.type || "application/octet-stream",
-      customMetadata: {
-        originalName: file.name,
-        uploadedBy: user.uid,
-      },
-    });
-    const downloadUrl = await getDownloadURL(fileRef);
-
-    return {
-      name: file.name,
-      type: file.type || "application/octet-stream",
-      sizeBytes: file.size,
-      storagePath,
-      downloadUrl,
-    };
+    return uploadToCloudinary(file, `field-visit/${user.uid}/${visitId}/attachments`);
   },
 
   async uploadAvatar(file: File): Promise<{ storagePath: string; downloadUrl: string }> {
@@ -62,20 +69,12 @@ export const storageService = {
       throw new Error("Please select an image file.");
     }
 
-    const safeName = `${Date.now()}_${sanitizeFileName(file.name)}`;
-    const storagePath = `users/${user.uid}/avatar/${safeName}`;
-    const fileRef = ref(firebaseStorage, storagePath);
-    await uploadBytes(fileRef, file, { contentType: file.type });
-    const downloadUrl = await getDownloadURL(fileRef);
-    return { storagePath, downloadUrl };
+    const uploaded = await uploadToCloudinary(file, `field-visit/${user.uid}/avatar`);
+    return { storagePath: uploaded.storagePath, downloadUrl: uploaded.downloadUrl };
   },
 
   async deleteFile(storagePath?: string): Promise<void> {
-    if (!storagePath) return;
-    try {
-      await deleteObject(ref(firebaseStorage, storagePath));
-    } catch {
-      // Ignore missing objects when cleaning up
-    }
+    // Cloudinary deletion requires a signed server-side request.
+    void storagePath;
   },
 };

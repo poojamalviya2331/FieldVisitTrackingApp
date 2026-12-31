@@ -15,15 +15,12 @@ service cloud.firestore {
       return signedIn() && exists(userDocPath(request.auth.uid));
     }
 
-    // Prefer Auth Custom Claims (fast, zero extra reads); fall back to the
-    // immutable-by-self users/{uid}.role field for existing accounts prior to
-    // claim refresh.
+    // Free-plan mode keeps the authoritative role in users/{uid}.role.
+    // Custom claims are optional and are not required by the client.
     function userRole() {
       return !signedIn()
         ? ''
-        : ('role' in request.auth.token
-            ? request.auth.token.role
-            : (hasUserDoc() ? get(userDocPath(request.auth.uid)).data.role : 'employee'));
+        : (hasUserDoc() ? get(userDocPath(request.auth.uid)).data.get('role', 'employee') : 'employee');
     }
 
     function isActiveUser() {

@@ -54,8 +54,12 @@ const MainLayout = () => {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const handleLogout = async () => {
-    await logout();
-    navigate("/login", { replace: true });
+    try {
+      await logout();
+      navigate("/login", { replace: true });
+    } catch (error) {
+      window.alert((error as { message?: string }).message || "Please wait for data sync before signing out.");
+    }
   };
   const currentDate = formatLongDate(new Date());
   const userName = user?.name || "Field Executive";

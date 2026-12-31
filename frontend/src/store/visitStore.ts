@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { waitForPendingWrites } from "firebase/firestore";
 import type {
   ScheduleClient,
   FieldActivity,
@@ -10,6 +11,7 @@ import type {
 import { fieldService } from "../services/api/fieldService";
 import { useSyncStore } from "./syncStore";
 import { DEFAULT_STORE_KEYS } from "../constants/app";
+import { firestore } from "../services/firebase";
 
 const emptyActivity: FieldActivity = {
   isActive: false,
@@ -26,6 +28,9 @@ async function withSync<T>(operation: () => Promise<T>): Promise<T> {
   sync.setSyncing();
   try {
     const result = await operation();
+    // Do not report a write as synced while Firestore still holds it only in
+    // the device cache. This prevents data loss when the user signs out.
+    await waitForPendingWrites(firestore);
     sync.decrementPending();
     sync.markSynced();
     return result;
