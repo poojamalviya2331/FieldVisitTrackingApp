@@ -70,6 +70,7 @@ service cloud.firestore {
       // or (for legacy docs without managerId yet) employees in general.
       allow read: if isOwner(userId)
         || isAdmin()
+        || (isActiveUser() && resource.data.get('role', 'employee') == 'employee')
         || (isManager() && (
               resource.data.get('managerId', null) == request.auth.uid
               || resource.data.get('role', 'employee') == 'employee'
@@ -176,8 +177,10 @@ service cloud.firestore {
              || (isManager() && resource.data.get('managerId', null) == request.auth.uid)
            );
 
-      allow create: if isManagerOrAdmin()
-        && request.resource.data.assignedBy == request.auth.uid;
+      allow create: if isActiveUser()
+        && request.resource.data.assignedBy == request.auth.uid
+        && exists(userDocPath(request.resource.data.assignedTo))
+        && get(userDocPath(request.resource.data.assignedTo)).data.get('role', 'employee') == 'employee';
 
       // Assigned employees may only progress task status and completion details.
       allow update: if isManagerOrAdmin()

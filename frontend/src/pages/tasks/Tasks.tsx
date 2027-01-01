@@ -84,7 +84,7 @@ const TaskDropdown = ({ label, value, placeholder, options, required, onChange }
 interface TaskAssignmentModalProps {
   employees: EmployeeDirectoryEntry[];
   clients: { value: string; label: string; id: string; name: string }[];
-  assignedTo: string;
+  assignedToName: string;
   clientId: string;
   title: string;
   dueDate: string;
@@ -93,6 +93,7 @@ interface TaskAssignmentModalProps {
   externalLink: string;
   validationMessages: string[];
   onAssignedToChange: (value: string) => void;
+  onAssignedToNameChange: (value: string) => void;
   onClientChange: (value: string) => void;
   onTitleChange: (value: string) => void;
   onDueDateChange: (value: string) => void;
@@ -107,7 +108,7 @@ interface TaskAssignmentModalProps {
 const TaskAssignmentModal = ({
   employees,
   clients,
-  assignedTo,
+  assignedToName,
   clientId,
   title,
   dueDate,
@@ -116,6 +117,7 @@ const TaskAssignmentModal = ({
   externalLink,
   validationMessages,
   onAssignedToChange,
+  onAssignedToNameChange,
   onClientChange,
   onTitleChange,
   onDueDateChange,
@@ -138,14 +140,32 @@ const TaskAssignmentModal = ({
       </header>
       <div className="task-form">
         <div className="task-form-grid">
-          <TaskDropdown
-            label="Assign to"
-            required
-            value={assignedTo}
-            placeholder="Select employee"
-            options={employees.map((employee) => ({ value: employee.id, label: employee.name }))}
-            onChange={onAssignedToChange}
-          />
+          <div className="form-field task-dropdown-field">
+            <label htmlFor="task-assignee-input">
+              Assign to<span className="required-mark">*</span>
+            </label>
+            <input
+              id="task-assignee-input"
+              list="task-assignee-options"
+              value={assignedToName}
+              placeholder="Select or type employee name"
+              onChange={(event) => {
+                const value = event.target.value;
+                onAssignedToNameChange(value);
+                const selected = employees.find(
+                  (employee) => employee.name === value || employee.email === value
+                );
+                onAssignedToChange(selected?.id ?? "");
+              }}
+            />
+            <datalist id="task-assignee-options">
+              {employees.map((employee) => (
+                <option key={employee.id} value={employee.name}>
+                  {employee.email || employee.name}
+                </option>
+              ))}
+            </datalist>
+          </div>
           <TaskDropdown
             label="Client"
             required
@@ -290,6 +310,7 @@ const Tasks = () => {
 
   const [formOpen, setFormOpen] = useState(false);
   const [assignedTo, setAssignedTo] = useState("");
+  const [assignedToName, setAssignedToName] = useState("");
   const [clientId, setClientId] = useState("");
   const [title, setTitle] = useState("Send proposal to client");
   const [instructions, setInstructions] = useState("");
@@ -324,7 +345,9 @@ const Tasks = () => {
 
   const allAssignedByMe = tasks.filter((task) => task.assignedBy === currentUserId);
   const assignedToMe = tasks.filter((task) => task.assignedTo === currentUserId);
-  const activeSource = isEmployee ? assignedToMe : allAssignedByMe;
+  const activeSource = isEmployee
+    ? tasks.filter((task) => task.assignedTo === currentUserId || task.assignedBy === currentUserId)
+    : allAssignedByMe;
 
   const filteredTasks = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -354,6 +377,7 @@ const Tasks = () => {
 
   const resetForm = () => {
     setAssignedTo("");
+    setAssignedToName("");
     setClientId("");
     setTitle("Send proposal to client");
     setInstructions("");
@@ -367,10 +391,16 @@ const Tasks = () => {
     resetForm();
   };
   const submit = async () => {
-    if (isEmployee) return;
     const client = schedule.find((item) => item.id === clientId);
+    const typedAssignee = assignedToName.trim().toLowerCase();
+    const matchedEmployee = employees.find(
+      (employee) =>
+        employee.name.trim().toLowerCase() === typedAssignee ||
+        (employee.email || "").trim().toLowerCase() === typedAssignee
+    );
+    const resolvedAssignedTo = assignedTo || matchedEmployee?.id || "";
     const missingFields = [
-      !assignedTo && "Assigned employee",
+      !resolvedAssignedTo && "Assigned employee (select a registered employee)",
       !client && "Client",
       !title.trim() && "Task title",
       !dueDate && "Due date",
@@ -384,8 +414,8 @@ const Tasks = () => {
     await addTask({
       id: `TASK-${Date.now()}`,
       assignedBy: currentUserId,
-      assignedTo,
-      assignedToName: employeeName(assignedTo),
+      assignedTo: resolvedAssignedTo,
+      assignedToName: employeeName(resolvedAssignedTo),
       clientId,
       clientName: client.clientName,
       title: title.trim(),
@@ -413,7 +443,7 @@ const Tasks = () => {
       <TaskAssignmentModal
         employees={availableEmployees}
         clients={clientOptions}
-        assignedTo={assignedTo}
+        assignedToName={assignedToName}
         clientId={clientId}
         title={title}
         dueDate={dueDate}
@@ -422,6 +452,7 @@ const Tasks = () => {
         externalLink={externalLink}
         validationMessages={validationMessages}
         onAssignedToChange={setAssignedTo}
+        onAssignedToNameChange={setAssignedToName}
         onClientChange={setClientId}
         onTitleChange={setTitle}
         onDueDateChange={setDueDate}
@@ -440,7 +471,7 @@ const Tasks = () => {
       <PageHeader
         title="Tasks"
         action={
-          !isEmployee ? (
+          user ? (
             <button className="button-primary" onClick={() => setFormOpen(true)}>
               <Plus size={15} />
               Assign task
@@ -568,7 +599,7 @@ const Tasks = () => {
               <Send size={20} />
             </div>
             <h3>{filteredTasks.length ? "No tasks on this page" : "No tasks assigned yet"}</h3>
-            {!isEmployee && (
+            {user && (
               <button className="button-primary" onClick={() => setFormOpen(true)}>
                 <Plus size={15} />
                 Assign task

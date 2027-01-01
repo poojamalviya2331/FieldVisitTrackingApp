@@ -294,11 +294,17 @@ export const fieldService = {
   listTasks: async () => {
     const user = uid();
     const role = await getCurrentRole();
-    const result =
-      role === "manager" || role === "admin"
-        ? await getDocs(collection(firestore, "tasks"))
-        : await getDocs(query(collection(firestore, "tasks"), where("assignedTo", "==", user)));
-    return result.docs.map((item) => read<EmployeeTask>(item));
+    if (role === "admin") {
+      const result = await getDocs(collection(firestore, "tasks"));
+      return result.docs.map((item) => read<EmployeeTask>(item));
+    }
+    const [assigned, created] = await Promise.all([
+      getDocs(query(collection(firestore, "tasks"), where("assignedTo", "==", user))),
+      getDocs(query(collection(firestore, "tasks"), where("assignedBy", "==", user))),
+    ]);
+    const byId = new Map<string, EmployeeTask>();
+    [...assigned.docs, ...created.docs].forEach((item) => byId.set(item.id, read<EmployeeTask>(item)));
+    return [...byId.values()];
   },
 
   createTask: async (task: Omit<EmployeeTask, "id" | "assignedBy" | "createdAt" | "status">) => {

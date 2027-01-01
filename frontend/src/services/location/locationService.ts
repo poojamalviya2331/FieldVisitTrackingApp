@@ -22,8 +22,11 @@ export interface LocationSnapshotMeta {
 export const locationService = {
   getCurrentPosition: async (): Promise<Coordinates> => {
     if (Capacitor.isNativePlatform()) {
-      const permission = await Geolocation.requestPermissions();
-      if (permission.location === "denied") {
+      let permission = await Geolocation.checkPermissions();
+      if (permission.location !== "granted") {
+        permission = await Geolocation.requestPermissions();
+      }
+      if (permission.location !== "granted") {
         throw new Error("Location permission was denied. Enable GPS to track field visits.");
       }
     }

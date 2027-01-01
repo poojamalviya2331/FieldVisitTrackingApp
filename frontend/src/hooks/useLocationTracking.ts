@@ -24,7 +24,10 @@ export function useLocationTracking(enabled: boolean, meta: LocationSnapshotMeta
       void locationService
         .publishCoordinates(lastCoordsRef.current, meta, false)
         .then(() => useSyncStore.getState().markGpsUpdated())
-        .catch(() => {});
+        .catch((error) => {
+          const message = (error as { message?: string }).message || "Unable to publish GPS location";
+          useSyncStore.getState().setGpsStatus("error", message);
+        });
     }
   }, [enabled, meta]);
 
@@ -80,7 +83,10 @@ export function useLocationTracking(enabled: boolean, meta: LocationSnapshotMeta
             void locationService
               .publishCoordinates(coords, metaRef.current, movedKm >= MIN_DISTANCE_KM)
               .then(() => markGpsUpdated())
-              .catch(() => {});
+              .catch((error) => {
+                const message = (error as { message?: string }).message || "Unable to publish GPS location";
+                setGpsStatus("error", message);
+              });
           },
           (error) => {
             if (cancelled) return;
