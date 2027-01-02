@@ -20,6 +20,7 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { firebaseAuth, firebaseFunctions, firestore, googleProvider } from "../firebase";
+import { FIREBASE_ENV } from "../../config/env";
 import { DEFAULT_STORE_KEYS } from "../../constants/app";
 import type { Employee } from "../../types/auth.types";
 
@@ -131,10 +132,24 @@ export const authService = {
       DEFAULT_STORE_KEYS.pendingProfile,
       JSON.stringify({ name: name.trim() || normalizedEmail.split("@")[0] })
     );
-    await sendSignInLinkToEmail(firebaseAuth, normalizedEmail, {
-      url: `${window.location.origin}/login`,
-      handleCodeInApp: true,
-    });
+    const continueUrl =
+      Capacitor.isNativePlatform() && FIREBASE_ENV.authDomain
+        ? `https://${FIREBASE_ENV.authDomain}/login`
+        : `${window.location.origin}/login`;
+    try {
+      await sendSignInLinkToEmail(firebaseAuth, normalizedEmail, {
+        url: continueUrl,
+        handleCodeInApp: true,
+      });
+    } catch (error) {
+      const code = (error as { code?: string }).code ?? "";
+      if (code === "auth/operation-not-allowed") {
+        throw new Error(
+          "Email link sign-in is disabled in Firebase Console. Enable 'Email link (passwordless sign-in)' under Authentication > Sign-in method > Email/Password."
+        );
+      }
+      throw error;
+    }
   },
 
   async completeEmailLink(): Promise<Employee | null> {

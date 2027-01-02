@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bell, Check } from "lucide-react";
+import { Bell, Check, Construction, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
 import { useNotificationStore } from "../../store/notificationStore";
@@ -9,11 +9,13 @@ export const NotificationBell = () => {
   const userId = useAuthStore((state) => state.user?.id);
   const items = useNotificationStore((state) => state.items);
   const unreadCount = useNotificationStore((state) => state.unreadCount);
+  const hasError = useNotificationStore((state) => state.hasError);
   const subscribe = useNotificationStore((state) => state.subscribe);
   const markAsRead = useNotificationStore((state) => state.markAsRead);
   const navigate = useNavigate();
 
   const [open, setOpen] = useState(false);
+  const [underConstructionOpen, setUnderConstructionOpen] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(
     typeof Notification !== "undefined" && Notification.permission === "granted"
   );
@@ -38,8 +40,29 @@ export const NotificationBell = () => {
   }, [userId, subscribe]);
 
   const enablePush = async () => {
-    const token = await notificationService.registerWebPushToken();
-    if (token) setPushEnabled(true);
+    try {
+      const token = await notificationService.registerWebPushToken();
+      if (token) {
+        setPushEnabled(true);
+        return;
+      }
+    } catch {
+      // Fall through to under-construction notice when push is unavailable
+    }
+    setOpen(false);
+    setUnderConstructionOpen(true);
+  };
+
+  const handleBellClick = () => {
+    const notificationsUnavailable = !userId || hasError || items.length === 0;
+
+    if (notificationsUnavailable) {
+      setOpen(false);
+      setUnderConstructionOpen(true);
+      return;
+    }
+
+    setOpen((prev) => !prev);
   };
 
   return (
@@ -48,7 +71,7 @@ export const NotificationBell = () => {
         type="button"
         className="icon-action"
         aria-label="Notifications"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={handleBellClick}
         style={{ position: "relative" }}
       >
         <Bell size={16} />
@@ -77,22 +100,7 @@ export const NotificationBell = () => {
       </button>
 
       {open && (
-        <div
-          role="dialog"
-          aria-label="Notifications panel"
-          style={{
-            position: "absolute",
-            right: 0,
-            top: "calc(100% + 8px)",
-            width: "min(88vw, 330px)",
-            background: "#ffffff",
-            border: "1px solid #dfe8dc",
-            borderRadius: 14,
-            boxShadow: "0 18px 45px rgba(18, 42, 43, 0.2)",
-            zIndex: 60,
-            overflow: "hidden",
-          }}
-        >
+        <div role="dialog" aria-label="Notifications panel" className="notification-dropdown">
           <div
             style={{
               display: "flex",
@@ -155,6 +163,47 @@ export const NotificationBell = () => {
               ))
             )}
           </div>
+        </div>
+      )}
+
+      {underConstructionOpen && (
+        <div
+          className="validation-overlay"
+          role="presentation"
+          onClick={() => setUnderConstructionOpen(false)}
+        >
+          <section
+            className="validation-modal"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="notification-under-construction-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header>
+              <h2 id="notification-under-construction-title">
+                Under Construction <Construction size={22} />
+              </h2>
+              <button
+                type="button"
+                onClick={() => setUnderConstructionOpen(false)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </header>
+            <div className="validation-message-list">
+              <p>Notifications are currently under construction and will be available soon.</p>
+            </div>
+            <footer>
+              <button
+                type="button"
+                className="button-primary"
+                onClick={() => setUnderConstructionOpen(false)}
+              >
+                OK
+              </button>
+            </footer>
+          </section>
         </div>
       )}
     </div>

@@ -26,12 +26,14 @@ const ManagerLocation = () => {
   const initialEmployeeId = (routeLocation.state as { employeeId?: string } | null)?.employeeId || "";
   const [locations, setLocations] = useState<LiveLocationRecord[]>([]);
   const [visits, setVisits] = useState<ScheduleClient[]>([]);
+  const [trail, setTrail] = useState<Array<{ latitude: number; longitude: number; recordedAt: string }>>([]);
   const [selectedId, setSelectedId] = useState<string>(initialEmployeeId);
   const [refreshing, setRefreshing] = useState(false);
 
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
+  const trailLayerRef = useRef<L.LayerGroup | null>(null);
 
   useEffect(() => {
     const unsubLocations = managerService.subscribeLocations(
@@ -64,12 +66,14 @@ const ManagerLocation = () => {
       maxZoom: 19,
     }).addTo(map);
     markersLayerRef.current = L.layerGroup().addTo(map);
+    trailLayerRef.current = L.layerGroup().addTo(map);
     mapInstanceRef.current = map;
 
     return () => {
       map.remove();
       mapInstanceRef.current = null;
       markersLayerRef.current = null;
+      trailLayerRef.current = null;
     };
   }, []);
 
@@ -117,6 +121,25 @@ const ManagerLocation = () => {
   );
 
   const todayKey = getTodayKey();
+  const selectedEmployeeId = selected?.employeeId;
+
+  useEffect(() => {
+    if (!selectedEmployeeId) return;
+    return managerService.subscribeLocationHistory(selectedEmployeeId, todayKey, setTrail);
+  }, [selectedEmployeeId, todayKey]);
+
+  useEffect(() => {
+    const layer = trailLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    if (selectedEmployeeId && trail.length >= 2) {
+      L.polyline(
+        trail.map((p) => [p.latitude, p.longitude] as [number, number]),
+        { color: "#1d7a6e", weight: 4, opacity: 0.8, dashArray: "6 6" }
+      ).addTo(layer);
+    }
+  }, [selectedEmployeeId, trail]);
+
   const activeVisitFor = (empId?: string) =>
     visits.find(
       (v) =>

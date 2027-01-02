@@ -49,7 +49,6 @@ const SyncStatus = () => {
   return (
     <div>
       <PageHeader
-        eyebrow="System status"
         title="Sync centre"
         description="Your field data stays safe, online or offline."
         action={
@@ -98,11 +97,7 @@ const SyncStatus = () => {
         <div className="panel-header">
           <div>
             <h2>Connection health</h2>
-            <p>
-              {isOnline
-                ? "Firestore offline persistence is enabled"
-                : "Changes will sync automatically once you reconnect"}
-            </p>
+            {!isOnline && <p>Changes will sync automatically once you reconnect</p>}
           </div>
           <span className={`status ${isOnline ? "status-completed" : "status-reached"}`}>
             {isOnline ? "Connected" : "Offline"}
@@ -118,8 +113,7 @@ const SyncStatus = () => {
                   ? "All records are synced"
                   : "Offline mode active"}
             </strong>
-            {lastError ||
-              "Your schedule, visit activity, notes, and tasks are stored securely in Cloud Firestore with local offline caching."}
+            {lastError}
           </div>
         </div>
         <div className="visit-list">

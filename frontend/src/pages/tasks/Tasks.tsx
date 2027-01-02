@@ -309,12 +309,12 @@ const Tasks = () => {
   const [employees, setEmployees] = useState<EmployeeDirectoryEntry[]>([]);
   const [search, setSearch] = useState("");
   const [searchField, setSearchField] = useState<"task" | "client" | "employee">("task");
+  const isEmployee = !user || user.role === "employee";
+  const currentUserId = user?.id ?? "";
+  const [selectedView, setSelectedView] = useState<"by_me" | "for_me">(isEmployee ? "for_me" : "by_me");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
-
-  const isEmployee = !user || user.role === "employee";
-  const currentUserId = user?.id ?? "";
   const employeeName = useCallback(
     (id: string) => employees.find((employee) => employee.id === id)?.name ?? "Team member",
     [employees]
@@ -339,9 +339,7 @@ const Tasks = () => {
 
   const allAssignedByMe = tasks.filter((task) => task.assignedBy === currentUserId);
   const assignedToMe = tasks.filter((task) => task.assignedTo === currentUserId);
-  const activeSource = isEmployee
-    ? tasks.filter((task) => task.assignedTo === currentUserId || task.assignedBy === currentUserId)
-    : allAssignedByMe;
+  const activeSource = selectedView === "by_me" ? allAssignedByMe : assignedToMe;
 
   const filteredTasks = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -351,10 +349,10 @@ const Tasks = () => {
           ? `${task.title} ${task.instructions}`
           : searchField === "client"
             ? task.clientName
-            : employeeName(isEmployee ? task.assignedBy : task.assignedTo);
+            : employeeName(selectedView === "for_me" ? task.assignedBy : task.assignedTo);
       return !query || value.toLowerCase().includes(query);
     });
-  }, [activeSource, search, searchField, employeeName, isEmployee]);
+  }, [activeSource, search, searchField, employeeName, selectedView]);
 
   const taskPageCount = Math.max(1, Math.ceil(filteredTasks.length / pageSize));
   const activeTaskPage = Math.min(page, taskPageCount);
@@ -464,20 +462,36 @@ const Tasks = () => {
         }
       />
       <div className="task-stats">
-        <div className="task-stat">
+        <button
+          type="button"
+          className={`task-stat task-stat-clickable${selectedView === "by_me" ? " task-stat-active" : ""}`}
+          onClick={() => {
+            setSelectedView("by_me");
+            setPage(1);
+          }}
+        >
           <ClipboardList size={17} />
           <span>
-            <strong>{isEmployee ? assignedToMe.filter((t) => t.status !== "completed").length : allAssignedByMe.length}</strong>
-            <small>{isEmployee ? "Open tasks" : "Assigned by me"}</small>
+            <strong>{allAssignedByMe.length}</strong>
+            <small>Task by me</small>
           </span>
-        </div>
-        <div className="task-stat">
+          <ChevronRight size={16} />
+        </button>
+        <button
+          type="button"
+          className={`task-stat task-stat-clickable${selectedView === "for_me" ? " task-stat-active" : ""}`}
+          onClick={() => {
+            setSelectedView("for_me");
+            setPage(1);
+          }}
+        >
           <UserRound size={17} />
           <span>
-            <strong>{isEmployee ? assignedToMe.filter((t) => t.status === "completed").length : assignedToMe.length}</strong>
-            <small>{isEmployee ? "Completed" : "Assigned to me"}</small>
+            <strong>{assignedToMe.length}</strong>
+            <small>Task for me</small>
           </span>
-        </div>
+          <ChevronRight size={16} />
+        </button>
       </div>
       <div className="summary-list-controls task-list-controls">
         <div className="summary-search">
@@ -510,13 +524,20 @@ const Tasks = () => {
       <section className="panel tasks-panel">
         <div className="panel-header">
           <div>
-            <h2>{isEmployee ? "My tasks" : "Assigned tasks"}</h2>
-            <p>{isEmployee ? "Tasks assigned to you by your manager" : "Tasks shared with other employees"}</p>
+            <h2>{selectedView === "by_me" ? "Assigned tasks" : "My tasks"}</h2>
+            <p>
+              {selectedView === "by_me"
+                ? "Tasks assigned by you to team members"
+                : "Tasks assigned to you"}
+            </p>
           </div>
         </div>
         {visibleTasks.length ? (
           <div className="task-list">
-            {visibleTasks.map((task) => (
+            {visibleTasks.map((task) => {
+              const isTaskForMe =
+                selectedView === "for_me" || (selectedView !== "by_me" && task.assignedTo === currentUserId);
+              return (
               <article className="task-card" key={task.id}>
                 <div className="task-card-header">
                   <div>
@@ -539,9 +560,9 @@ const Tasks = () => {
                 <p className="task-instructions">{task.instructions}</p>
                 <div className="task-meta">
                   <span>
-                    {isEmployee ? "From " : "Assigned to "}
+                    {isTaskForMe ? "From " : "Assigned to "}
                     <strong>
-                      {isEmployee
+                      {isTaskForMe
                         ? task.assignedByName || employeeName(task.assignedBy)
                         : task.assignedToName || employeeName(task.assignedTo)}
                     </strong>
@@ -553,7 +574,7 @@ const Tasks = () => {
                       Open external platform
                     </a>
                   )}
-                  {isEmployee && task.status === "assigned" && (
+                  {isTaskForMe && task.status === "assigned" && (
                     <button
                       type="button"
                       className="button-quiet"
@@ -563,7 +584,7 @@ const Tasks = () => {
                       <Play size={12} /> Start task
                     </button>
                   )}
-                  {isEmployee && task.status !== "completed" && (
+                  {isTaskForMe && task.status !== "completed" && (
                     <button
                       type="button"
                       className="button-primary"
@@ -575,7 +596,8 @@ const Tasks = () => {
                   )}
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="empty-state">

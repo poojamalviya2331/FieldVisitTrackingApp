@@ -19,12 +19,14 @@ import { useAuthStore } from "../store/authStore";
 import { ROLE_LABELS } from "../constants/app";
 import { formatLongDate, getInitials } from "../utils/dateUtils";
 import { NotificationBell } from "../components/common/NotificationBell";
+import { SignOutConfirmationModal } from "../components/SignOutConfirmationModal";
 
 const ManagerLayout = () => {
   const logout = useAuthStore((state) => state.logout);
   const user = useAuthStore((state) => state.user);
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const closeMenu = () => setMenuOpen(false);
   const currentDate = formatLongDate(new Date());
   const userName = user?.name || "Manager";
@@ -33,6 +35,7 @@ const ManagerLayout = () => {
   const isAdmin = user?.role === "admin";
 
   const handleLogout = async () => {
+    setLogoutConfirmOpen(false);
     try {
       await logout();
       navigate("/login", { replace: true });
@@ -105,7 +108,7 @@ const ManagerLayout = () => {
           )}
         </nav>
         <div className="sidebar-bottom">
-          <button className="logout-button" onClick={handleLogout}>
+          <button className="logout-button" onClick={() => setLogoutConfirmOpen(true)}>
             <LogOut size={17} />
             Sign out
           </button>
@@ -133,12 +136,80 @@ const ManagerLayout = () => {
                 <small>{userRoleLabel}</small>
               </span>
             </div>
+            <button
+              type="button"
+              className="mobile-logout-btn"
+              onClick={() => setLogoutConfirmOpen(true)}
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut size={16} />
+            </button>
           </div>
         </header>
         <section className="page-content">
           <Outlet />
         </section>
+        <nav
+          className={isAdmin ? "mobile-bottom-nav mobile-bottom-nav-admin" : "mobile-bottom-nav"}
+          aria-label="Mobile navigation"
+        >
+          <NavLink to="/manager/dashboard">
+            <LayoutDashboard size={18} />
+            <span>Overview</span>
+          </NavLink>
+          <NavLink to="/manager/team">
+            <Users size={18} />
+            <span>Team</span>
+          </NavLink>
+          <NavLink to="/manager/location">
+            <Navigation size={18} />
+            <span>Map</span>
+          </NavLink>
+          <NavLink to="/manager/visits">
+            <MapPin size={18} />
+            <span>Visits</span>
+          </NavLink>
+          <NavLink to="/manager/schedule">
+            <CalendarDays size={18} />
+            <span>Schedule</span>
+          </NavLink>
+          <NavLink to="/manager/reports">
+            <BarChart3 size={18} />
+            <span>Reports</span>
+          </NavLink>
+          {isAdmin && (
+            <>
+              <NavLink to="/admin/dashboard">
+                <ShieldCheck size={18} />
+                <span>Admin</span>
+              </NavLink>
+              <NavLink to="/admin/users">
+                <Users size={18} />
+                <span>Users</span>
+              </NavLink>
+              <NavLink to="/admin/clients">
+                <Building2 size={18} />
+                <span>Clients</span>
+              </NavLink>
+              <NavLink to="/admin/settings">
+                <Settings size={18} />
+                <span>Settings</span>
+              </NavLink>
+              <NavLink to="/admin/audit-logs">
+                <ClipboardCheck size={18} />
+                <span>Logs</span>
+              </NavLink>
+            </>
+          )}
+        </nav>
       </main>
+      {logoutConfirmOpen && (
+        <SignOutConfirmationModal
+          onCancel={() => setLogoutConfirmOpen(false)}
+          onConfirm={() => void handleLogout()}
+        />
+      )}
     </div>
   );
 };

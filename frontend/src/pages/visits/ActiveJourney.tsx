@@ -33,6 +33,7 @@ const ActiveJourney = () => {
   const updateClientStatus = useVisitStore((state) => state.updateClientStatus);
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+  const [justStartedFieldDay, setJustStartedFieldDay] = useState(false);
 
   const todayDate = getTodayKey();
   const schedule = allVisits.filter((item) => item.visitDate === todayDate);
@@ -63,6 +64,7 @@ const ActiveJourney = () => {
     try {
       const geo = await captureGeoSafe();
       await startFieldActivity(geo);
+      setJustStartedFieldDay(true);
     } finally {
       setBusy(false);
     }
@@ -153,10 +155,14 @@ const ActiveJourney = () => {
       <PageHeader
         title="Active journey"
         action={
-          <button className="button-quiet">
+          <a
+            href="tel:8224065908"
+            className="button-quiet"
+            aria-label="Contact support by calling 8224065908"
+          >
             <Phone size={14} />
             Contact support
-          </button>
+          </a>
         }
       />
       {activity.isActive && (gpsStatus === "denied" || gpsStatus === "error") && (
@@ -247,14 +253,16 @@ const ActiveJourney = () => {
               >
                 + Add unscheduled client
               </Link>
-              <button
-                className="button-quiet return-inline-button"
-                onClick={returnToOffice}
-                disabled={activity.returnReached || busy}
-              >
-                <MapPin size={15} />
-                {activity.returnReached ? "Return reached" : "Return to office"}
-              </button>
+              {!justStartedFieldDay && (
+                <button
+                  className="button-quiet return-inline-button"
+                  onClick={returnToOffice}
+                  disabled={activity.returnReached || busy}
+                >
+                  <MapPin size={15} />
+                  {activity.returnReached ? "Return reached" : "Return to office"}
+                </button>
+              )}
               {activity.returnReached && (
                 <button className="button-primary" onClick={endFieldActivity} disabled={busy}>
                   <XCircle size={15} />

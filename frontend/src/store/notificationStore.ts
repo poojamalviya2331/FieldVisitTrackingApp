@@ -4,7 +4,6 @@ import {
   doc,
   limit,
   onSnapshot,
-  orderBy,
   query,
   updateDoc,
   where,
@@ -26,6 +25,7 @@ export interface AppNotification {
 interface NotificationState {
   items: AppNotification[];
   unreadCount: number;
+  hasError: boolean;
   subscribe: (uid: string) => Unsubscribe;
   markAsRead: (id: string) => Promise<void>;
   clear: () => void;
@@ -34,25 +34,36 @@ interface NotificationState {
 export const useNotificationStore = create<NotificationState>((set) => ({
   items: [],
   unreadCount: 0,
+  hasError: false,
 
   subscribe: (uid: string) => {
     const q = query(
       collection(firestore, "notifications"),
       where("recipientId", "==", uid),
-      orderBy("createdAt", "desc"),
-      limit(25)
+      limit(50)
     );
     return onSnapshot(
       q,
       (snap) => {
-        const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AppNotification));
+        const toMs = (val: AppNotification["createdAt"]) => {
+          if (!val) return 0;
+          if (typeof val === "string") return new Date(val).getTime() || 0;
+          if (typeof val.toDate === "function") return val.toDate().getTime();
+          if (typeof val.seconds === "number") return val.seconds * 1000;
+          return 0;
+        };
+        const items = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() } as AppNotification))
+          .sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt))
+          .slice(0, 25);
         set({
           items,
           unreadCount: items.filter((item) => !item.read).length,
+          hasError: false,
         });
       },
       () => {
-        // Ignore index/permission startup noise
+        set({ hasError: true });
       }
     );
   },
@@ -69,5 +80,5 @@ export const useNotificationStore = create<NotificationState>((set) => ({
     }
   },
 
-  clear: () => set({ items: [], unreadCount: 0 }),
+  clear: () => set({ items: [], unreadCount: 0, hasError: false }),
 }));

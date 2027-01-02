@@ -110,6 +110,26 @@ export const managerService = {
     );
   },
 
+  subscribeLocationHistory(
+    employeeId: string,
+    dateKey: string,
+    onChange: (points: Array<{ latitude: number; longitude: number; recordedAt: string }>) => void
+  ): Unsubscribe {
+    return onSnapshot(
+      query(collection(firestore, "locations", employeeId, "history"), where("date", "==", dateKey)),
+      (snap) => {
+        const points = snap.docs
+          .map((d) => d.data() as { latitude: number; longitude: number; recordedAt: string })
+          .filter((p) => typeof p.latitude === "number" && typeof p.longitude === "number")
+          .sort((a, b) => (a.recordedAt || "").localeCompare(b.recordedAt || ""));
+        onChange(points);
+      },
+      () => {
+        onChange([]);
+      }
+    );
+  },
+
   async assignVisit(input: {
     employeeId: string;
     employeeName: string;
