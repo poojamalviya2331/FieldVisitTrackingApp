@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Download, FileText, Printer } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router-dom";
@@ -24,9 +24,10 @@ const MeetingReport = () => {
     autoPrint?: boolean;
   } | null;
   const [fetchedNote, setFetchedNote] = useState<VisitNote | null>(null);
-  const [loadingNote, setLoadingNote] = useState(false);
+  const [loadedNoteId, setLoadedNoteId] = useState<string | null>(null);
 
   const note = routeState?.note ?? storeNote ?? fetchedNote;
+  const loadingNote = Boolean(noteId && !routeState?.note && !storeNote && loadedNoteId !== noteId);
   const autoPrint = Boolean(routeState?.autoPrint);
   const backTo =
     routeState?.backTo ||
@@ -36,21 +37,20 @@ const MeetingReport = () => {
   useEffect(() => {
     if (routeState?.note || storeNote || !noteId) return;
     let active = true;
-    setLoadingNote(true);
     void managerService
       .getVisitNoteById(noteId)
       .then((found) => {
         if (active) setFetchedNote(found);
       })
       .finally(() => {
-        if (active) setLoadingNote(false);
+        if (active) setLoadedNoteId(noteId);
       });
     return () => {
       active = false;
     };
   }, [noteId, routeState?.note, storeNote]);
 
-  const printReport = () => {
+  const printReport = useCallback(() => {
     const androidBridge = (
       window as Window & { AndroidBridge?: { printPage?: (jobName: string) => void } }
     ).AndroidBridge;
@@ -59,7 +59,7 @@ const MeetingReport = () => {
       return;
     }
     window.print();
-  };
+  }, [note?.id]);
 
   // Fix: call useEffect unconditionally before any early return (rules-of-hooks).
   useEffect(() => {
@@ -67,7 +67,7 @@ const MeetingReport = () => {
       const timer = window.setTimeout(printReport, 350);
       return () => window.clearTimeout(timer);
     }
-  }, [note, autoPrint]);
+  }, [note, autoPrint, printReport]);
 
   if (loadingNote && !note) {
     return (
