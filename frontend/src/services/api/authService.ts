@@ -1,11 +1,14 @@
 import { Capacitor } from "@capacitor/core";
+import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
 import {
+  GoogleAuthProvider,
   createUserWithEmailAndPassword,
   getRedirectResult,
   isSignInWithEmailLink,
   sendEmailVerification,
   sendPasswordResetEmail,
   sendSignInLinkToEmail,
+  signInWithCredential,
   signInWithCustomToken,
   signInWithEmailAndPassword,
   signInWithEmailLink,
@@ -90,9 +93,16 @@ async function ensureUserProfile(
 export const authService = {
   async signInWithGoogle(): Promise<Employee | null> {
     if (Capacitor.isNativePlatform()) {
-      throw new Error(
-        "Native Android Google Sign-In will be activated in Phase 5 after adding google-services.json and @capacitor-firebase/authentication."
-      );
+      const result = await FirebaseAuthentication.signInWithGoogle();
+      const idToken = result.credential?.idToken;
+      if (!idToken) {
+        throw new Error(
+          "Google Sign-In did not return an ID token. Ensure google-services.json and your Android SHA-1 are configured in Firebase."
+        );
+      }
+      const credential = GoogleAuthProvider.credential(idToken);
+      const userCredential = await signInWithCredential(firebaseAuth, credential);
+      return await ensureUserProfile(userCredential.user);
     }
     try {
       const credential = await signInWithPopup(firebaseAuth, googleProvider);
@@ -207,6 +217,11 @@ export const authService = {
     return ensureUserProfile(current);
   },
 
-  logout: () => signOut(firebaseAuth),
+  logout: async () => {
+    if (Capacitor.isNativePlatform()) {
+      await FirebaseAuthentication.signOut().catch(() => {});
+    }
+    await signOut(firebaseAuth);
+  },
   resetPassword: (email: string) => sendPasswordResetEmail(firebaseAuth, email),
 };

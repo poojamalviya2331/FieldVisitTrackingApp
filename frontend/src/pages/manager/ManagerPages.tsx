@@ -94,7 +94,7 @@ function useManagerTeamData() {
 
 export const ManagerTeam = () => {
   const navigate = useNavigate();
-  const { team, visits, locations, loading } = useManagerTeamData();
+  const { team, visits, locations, loading, syncError } = useManagerTeamData();
   const todayKey = getTodayKey();
   const todayVisits = visits.filter((v) => v.visitDate === todayKey);
   const completedToday = todayVisits.filter((v) => v.status === "completed").length;
@@ -118,6 +118,15 @@ export const ManagerTeam = () => {
           </Link>
         }
       />
+      {syncError && (
+        <div className="notice" style={{ marginBottom: 14 }}>
+          <span>!</span>
+          <div>
+            <strong>Firestore permissions update required</strong>
+            {syncError}
+          </div>
+        </div>
+      )}
       <div className="stat-grid">
         <StatCard
           label="Active now"
@@ -375,7 +384,7 @@ export const ManagerVisits = () => {
 };
 
 export const ManagerSchedule = () => {
-  const { team, visits, loading, reload } = useManagerTeamData();
+  const { team, visits, loading, syncError, reload } = useManagerTeamData();
   const [modalOpen, setModalOpen] = useState(false);
   const [employeeId, setEmployeeId] = useState("");
   const [clientName, setClientName] = useState("");
@@ -436,6 +445,15 @@ export const ManagerSchedule = () => {
           </button>
         }
       />
+      {syncError && (
+        <div className="notice" style={{ marginBottom: 14 }}>
+          <span>!</span>
+          <div>
+            <strong>Firestore permissions update required</strong>
+            {syncError}
+          </div>
+        </div>
+      )}
       <section className="panel">
         <div className="panel-header">
           <div>

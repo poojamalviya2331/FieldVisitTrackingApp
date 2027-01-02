@@ -6,6 +6,7 @@ export interface EmployeeDirectoryEntry {
   name: string;
   role: string;
   email?: string;
+  isActive?: boolean;
 }
 
 export interface EmployeeTask {

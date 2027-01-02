@@ -33,8 +33,14 @@ const ManagerLayout = () => {
   const isAdmin = user?.role === "admin";
 
   const handleLogout = async () => {
-    await logout();
-    navigate("/login", { replace: true });
+    try {
+      await logout();
+      navigate("/login", { replace: true });
+    } catch (error) {
+      window.alert(
+        (error as { message?: string }).message || "Please wait for data sync before signing out."
+      );
+    }
   };
 
   return (

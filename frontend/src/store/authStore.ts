@@ -121,7 +121,10 @@ export const useAuthStore = create<AuthState>()(
             ),
           ]);
         } catch (error) {
-          throw new Error((error as { message?: string }).message || "Unable to finish data sync.");
+          throw new Error(
+            (error as { message?: string }).message || "Unable to finish data sync.",
+            { cause: error }
+          );
         }
         try {
           await notificationService.unregisterCurrentDeviceToken();

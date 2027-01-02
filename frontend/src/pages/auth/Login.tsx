@@ -1,6 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { CheckCircle2, MailCheck, Route } from "lucide-react";
+import { CheckCircle2, LoaderCircle, MailCheck, Route } from "lucide-react";
+import { isSignInWithEmailLink } from "firebase/auth";
+import { firebaseAuth } from "../../services/firebase";
 import { useAuthStore } from "../../store/authStore";
 import { getDefaultRouteForRole } from "../../constants/routes";
 
@@ -8,6 +10,9 @@ const errorMessage = (error: unknown) => {
   const code = (error as { code?: string }).code;
   if (code === "auth/popup-closed-by-user") return "Google sign-in was cancelled.";
   if (code === "auth/account-disabled") return "Your account has been deactivated. Contact your administrator.";
+  if (code === "auth/invalid-action-code" || code === "auth/expired-action-code") {
+    return "This sign-in link has expired or has already been used. Please request a new link.";
+  }
   return (error as { message?: string }).message || "Unable to sign in. Please try again.";
 };
 
@@ -34,16 +39,31 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [linkStatus, setLinkStatus] = useState<"idle" | "verifying" | "success">(() =>
+    isSignInWithEmailLink(firebaseAuth, window.location.href) ? "verifying" : "idle"
+  );
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const handledRedirectRef = useRef(false);
 
   useEffect(() => {
-    if (isAuthenticated && currentUser) {
+    if (linkStatus === "idle" && isAuthenticated && currentUser) {
       navigate(getDefaultRouteForRole(currentUser.role), { replace: true });
     }
-  }, [isAuthenticated, currentUser, navigate]);
+  }, [linkStatus, isAuthenticated, currentUser, navigate]);
 
   useEffect(() => {
+    if (linkStatus !== "success" || !currentUser) return;
+    const timer = window.setTimeout(() => {
+      navigate(getDefaultRouteForRole(currentUser.role), { replace: true });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [linkStatus, currentUser, navigate]);
+
+  useEffect(() => {
+    if (handledRedirectRef.current) return;
+    handledRedirectRef.current = true;
+
     void (async () => {
       try {
         const redirectUser = await completeGoogleRedirect();
@@ -51,11 +71,18 @@ const Login = () => {
           navigate(getDefaultRouteForRole(redirectUser.role), { replace: true });
           return;
         }
-        const linkUser = await loginWithEmailLink();
-        if (linkUser) {
-          navigate(getDefaultRouteForRole(linkUser.role), { replace: true });
+        if (isSignInWithEmailLink(firebaseAuth, window.location.href)) {
+          setLinkStatus("verifying");
+          const linkUser = await loginWithEmailLink();
+          if (linkUser) {
+            setLinkStatus("success");
+            setMessage("Authentication successful! Opening your dashboard...");
+          } else {
+            setLinkStatus("idle");
+          }
         }
       } catch (authError) {
+        setLinkStatus("idle");
         setError(errorMessage(authError));
       }
     })();
@@ -124,19 +151,37 @@ const Login = () => {
       <div className="login-card-wrap">
         <div className="login-card">
           <div className="login-card-title">
-            <MailCheck size={22} />
+            {linkStatus === "verifying" ? (
+              <LoaderCircle size={22} />
+            ) : linkStatus === "success" ? (
+              <CheckCircle2 size={22} />
+            ) : (
+              <MailCheck size={22} />
+            )}
             <span>
               <small>Secure access</small>
-              <h1>{sent ? "Check your inbox" : "Welcome to FieldFlow"}</h1>
+              <h1>
+                {linkStatus === "verifying"
+                  ? "Signing you in"
+                  : linkStatus === "success"
+                    ? "Authentication successful"
+                    : sent
+                      ? "Check your inbox"
+                      : "Welcome to FieldFlow"}
+              </h1>
             </span>
           </div>
           <p>
-            {sent
-              ? `We sent a sign-in link to ${email}. Clicking it will open your dashboard.`
-              : "Sign in with Google or a secure email link."}
+            {linkStatus === "verifying"
+              ? "Verifying your email sign-in link..."
+              : linkStatus === "success"
+                ? "Your email is verified. Redirecting to your dashboard..."
+                : sent
+                  ? `We sent a sign-in link to ${email}. Clicking it will open your dashboard.`
+                  : "Sign in with Google or a secure email link."}
           </p>
           <form onSubmit={submit}>
-            {!sent && (
+            {linkStatus === "idle" && !sent && (
               <>
                 <button
                   type="button"
@@ -193,7 +238,7 @@ const Login = () => {
                 </button>
               </>
             )}
-            {sent && (
+            {linkStatus === "idle" && sent && (
               <button
                 type="button"
                 className="button-quiet"

@@ -38,13 +38,19 @@ export const AdminDashboard = () => {
   const [users, setUsers] = useState<Employee[]>([]);
   const [clients, setClients] = useState<ClientDirectoryItem[]>([]);
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
+  const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
     void Promise.all([
-      adminService.listAllUsers().then(setUsers).catch(() => {}),
-      adminService.listClients().then(setClients).catch(() => {}),
-      adminService.listAuditLogs(8).then(setLogs).catch(() => {}),
-    ]);
+      adminService.listAllUsers().then(setUsers),
+      adminService.listClients().then(setClients),
+      adminService.listAuditLogs(8).then(setLogs),
+    ]).catch((error) => {
+      setErrorMsg(
+        (error as { message?: string }).message ||
+          "Unable to load admin data. Ensure your account has admin role and firestore.rules are deployed."
+      );
+    });
   }, []);
 
   const employees = users.filter((u) => u.role === "employee").length;
@@ -64,6 +70,12 @@ export const AdminDashboard = () => {
           </Link>
         }
       />
+      {errorMsg && (
+        <div className="notice" style={{ marginBottom: 14 }}>
+          <span>!</span>
+          <div>{errorMsg}</div>
+        </div>
+      )}
       <div className="stat-grid">
         <StatCard
           label="Total users"
@@ -158,6 +170,11 @@ export const AdminUsers = () => {
       .listAllUsers()
       .then((list) => {
         if (active) setUsers(list);
+      })
+      .catch((error) => {
+        if (active) {
+          setFeedback((error as { message?: string }).message || "Unable to load users.");
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -333,16 +350,26 @@ export const AdminClients = () => {
   const [phone, setPhone] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<ClientDirectoryItem | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
 
   const load = async () => {
-    setClients(await adminService.listClients());
+    try {
+      setClients(await adminService.listClients());
+    } catch (error) {
+      setErrors([(error as { message?: string }).message || "Unable to load clients."]);
+    }
   };
 
   useEffect(() => {
     let active = true;
-    void adminService.listClients().then((list) => {
-      if (active) setClients(list);
-    });
+    void adminService
+      .listClients()
+      .then((list) => {
+        if (active) setClients(list);
+      })
+      .catch((error) => {
+        if (active) setErrors([(error as { message?: string }).message || "Unable to load clients."]);
+      });
     return () => {
       active = false;
     };
@@ -353,19 +380,26 @@ export const AdminClients = () => {
       setErrors(["Enter Client name and Address"]);
       return;
     }
-    await adminService.saveClient({
-      clientName,
-      address,
-      city,
-      phone,
-      isActive: true,
-    });
-    setModalOpen(false);
-    setClientName("");
-    setAddress("");
-    setCity("");
-    setPhone("");
-    await load();
+    setSaving(true);
+    try {
+      await adminService.saveClient({
+        clientName,
+        address,
+        city,
+        phone,
+        isActive: true,
+      });
+      setModalOpen(false);
+      setClientName("");
+      setAddress("");
+      setCity("");
+      setPhone("");
+      await load();
+    } catch (error) {
+      setErrors([(error as { message?: string }).message || "Unable to save client."]);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -479,9 +513,9 @@ export const AdminClients = () => {
               <button type="button" className="button-quiet" onClick={() => setModalOpen(false)}>
                 Cancel
               </button>
-              <button type="button" className="button-primary" onClick={() => void save()}>
+              <button type="button" className="button-primary" disabled={saving} onClick={() => void save()}>
                 <Save size={14} />
-                Save client
+                {saving ? "Saving..." : "Save client"}
               </button>
             </footer>
           </section>
@@ -492,7 +526,12 @@ export const AdminClients = () => {
         <DeleteConfirmationModal
           onCancel={() => setDeleteTarget(null)}
           onConfirm={() => {
-            void adminService.deleteClient(deleteTarget.id).then(load);
+            void adminService
+              .deleteClient(deleteTarget.id)
+              .then(load)
+              .catch((error) => {
+                setErrors([(error as { message?: string }).message || "Unable to delete client."]);
+              });
             setDeleteTarget(null);
           }}
         />
@@ -506,17 +545,26 @@ export const AdminSettings = () => {
   const [settings, setSettings] = useState<OrganizationSettings>(DEFAULT_ORG_SETTINGS);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
-    void adminService.getOrgSettings().then(setSettings).catch(() => {});
+    void adminService
+      .getOrgSettings()
+      .then(setSettings)
+      .catch((error) => {
+        setErrorMsg((error as { message?: string }).message || "Unable to load organization settings.");
+      });
   }, []);
 
   const save = async () => {
     setSaving(true);
     setSavedMsg("");
+    setErrorMsg("");
     try {
       await adminService.saveOrgSettings(settings);
       setSavedMsg("Organization settings saved.");
+    } catch (error) {
+      setErrorMsg((error as { message?: string }).message || "Unable to save organization settings.");
     } finally {
       setSaving(false);
     }
@@ -529,6 +577,12 @@ export const AdminSettings = () => {
         title="Organization settings"
         description="Configure office defaults, GPS interval, and geofence radius."
       />
+      {errorMsg && (
+        <div className="notice" style={{ marginBottom: 14 }}>
+          <span>!</span>
+          <div>{errorMsg}</div>
+        </div>
+      )}
       {savedMsg && (
         <div className="success-toast" role="status">
           {savedMsg}

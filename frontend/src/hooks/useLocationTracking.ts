@@ -40,6 +40,13 @@ export function useLocationTracking(enabled: boolean, meta: LocationSnapshotMeta
         void locationService.stopWatching(watchIdRef.current);
         watchIdRef.current = null;
       }
+      if (lastCoordsRef.current) {
+        const coords = lastCoordsRef.current;
+        lastCoordsRef.current = null;
+        void locationService
+          .publishCoordinates(coords, { ...metaRef.current, status: "ended", currentVisitId: null }, false)
+          .catch(() => {});
+      }
       setGpsStatus("idle");
       return;
     }
