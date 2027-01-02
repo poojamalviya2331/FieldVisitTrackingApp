@@ -1,0 +1,2 @@
+# Keep Firebase Admin SDK service account keys out of Git
+document/*adminsdk*.json
