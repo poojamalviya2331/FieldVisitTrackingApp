@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "915317603217",
+    "project_id": "field-visit-tracking",
+    "storage_bucket": "field-visit-tracking.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:915317603217:android:91041730200de20c7b3830",
+        "android_client_info": {
+          "package_name": "com.fieldvisit.tracking"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "915317603217-tph7ldha4d3celdtrhkrmiqrs7jm59fv.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.fieldvisit.tracking",
+            "certificate_hash": "69b386e5f79fe0dff9f445f18f55e2197adf1d65"
+          }
+        },
+        {
+          "client_id": "915317603217-5t15kbsc3oktquqaudvpsavva4pvfqud.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCAkDFr2SBOaxJa8FDIr92Cm06IlcWWGhA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "915317603217-5t15kbsc3oktquqaudvpsavva4pvfqud.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
