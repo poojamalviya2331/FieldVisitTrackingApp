@@ -4,6 +4,7 @@ import {
   CalendarPlus,
   MapPin,
   Navigation,
+  Search,
   TrendingUp,
   Users,
 } from "lucide-react";
@@ -37,8 +38,10 @@ const ManagerDashboard = () => {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [teamPage, setTeamPage] = useState(1);
   const [teamPageSize, setTeamPageSize] = useState(5);
+  const [teamSearch, setTeamSearch] = useState("");
   const [visitsPage, setVisitsPage] = useState(1);
   const [visitsPageSize, setVisitsPageSize] = useState(5);
+  const [visitsSearch, setVisitsSearch] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -102,13 +105,29 @@ const ManagerDashboard = () => {
   }).length;
 
   // Show active/in-progress visits first, then scheduled, then completed so manager sees every live status change.
-  const liveTodayVisits = [...todayVisits].sort((a, b) => {
-    const pDiff = (STATUS_PRIORITY[a.status] ?? 5) - (STATUS_PRIORITY[b.status] ?? 5);
-    if (pDiff !== 0) return pDiff;
-    return (a.plannedTime || "").localeCompare(b.plannedTime || "");
+  const filteredTeam = team.filter((person) => {
+    const q = teamSearch.trim().toLowerCase();
+    if (!q) return true;
+    return `${person.name} ${person.email}`.toLowerCase().includes(q);
   });
-  const activeTeamPage = Math.min(teamPage, Math.max(1, Math.ceil(team.length / teamPageSize)));
-  const visibleTeam = team.slice((activeTeamPage - 1) * teamPageSize, activeTeamPage * teamPageSize);
+  const liveTodayVisits = [...todayVisits]
+    .filter((visit) => {
+      const q = visitsSearch.trim().toLowerCase();
+      if (!q) return true;
+      const empName =
+        visit.employeeName || team.find((t) => t.id === visit.employeeId)?.name || "";
+      return `${visit.clientName} ${visit.address} ${empName}`.toLowerCase().includes(q);
+    })
+    .sort((a, b) => {
+      const pDiff = (STATUS_PRIORITY[a.status] ?? 5) - (STATUS_PRIORITY[b.status] ?? 5);
+      if (pDiff !== 0) return pDiff;
+      return (a.plannedTime || "").localeCompare(b.plannedTime || "");
+    });
+  const activeTeamPage = Math.min(teamPage, Math.max(1, Math.ceil(filteredTeam.length / teamPageSize)));
+  const visibleTeam = filteredTeam.slice(
+    (activeTeamPage - 1) * teamPageSize,
+    activeTeamPage * teamPageSize
+  );
   const activeVisitsPage = Math.min(
     visitsPage,
     Math.max(1, Math.ceil(liveTodayVisits.length / visitsPageSize))
@@ -187,10 +206,24 @@ const ManagerDashboard = () => {
               <p>Live updates from employee actions</p>
             </div>
           </div>
+          <div className="summary-list-controls">
+            <div className="summary-search">
+              <Search size={15} />
+              <input
+                aria-label="Search team members"
+                placeholder="Search employee"
+                value={teamSearch}
+                onChange={(event) => {
+                  setTeamSearch(event.target.value);
+                  setTeamPage(1);
+                }}
+              />
+            </div>
+          </div>
           <div className="team-list">
             {loading ? (
               <div className="schedule-empty">Loading team...</div>
-            ) : team.length === 0 ? (
+            ) : filteredTeam.length === 0 ? (
               <div className="schedule-empty">No employees found.</div>
             ) : (
               visibleTeam.map((person, index) => {
@@ -248,7 +281,7 @@ const ManagerDashboard = () => {
             )}
           </div>
           <Pagination
-            totalItems={team.length}
+            totalItems={filteredTeam.length}
             page={activeTeamPage}
             pageSize={teamPageSize}
             onPageChange={setTeamPage}
@@ -264,6 +297,20 @@ const ManagerDashboard = () => {
               <p>
                 {completedToday} completed · {remainingToday} remaining
               </p>
+            </div>
+          </div>
+          <div className="summary-list-controls">
+            <div className="summary-search">
+              <Search size={15} />
+              <input
+                aria-label="Search today's visits"
+                placeholder="Search client or employee"
+                value={visitsSearch}
+                onChange={(event) => {
+                  setVisitsSearch(event.target.value);
+                  setVisitsPage(1);
+                }}
+              />
             </div>
           </div>
           <div className="visit-list">

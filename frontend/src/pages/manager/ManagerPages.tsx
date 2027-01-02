@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { PageHeader, StatCard, VisitStatus } from "../../components/ui";
+import { CustomDropdown } from "../../components/CustomDropdown";
 import { Pagination } from "../../components/Pagination";
 import { ValidationModal } from "../../components/ValidationModal";
 import { managerService, type LiveLocationRecord } from "../../services/api/managerService";
@@ -96,12 +97,46 @@ function useManagerTeamData() {
 export const ManagerTeam = () => {
   const navigate = useNavigate();
   const { team, visits, locations, loading, syncError } = useManagerTeamData();
+  const [search, setSearch] = useState("");
+  const [searchField, setSearchField] = useState<"employee" | "email" | "status">("employee");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
-  const activePage = Math.min(page, Math.max(1, Math.ceil(team.length / pageSize)));
-  const visibleTeam = team.slice((activePage - 1) * pageSize, activePage * pageSize);
   const todayKey = getTodayKey();
   const todayVisits = visits.filter((v) => v.visitDate === todayKey);
+
+  const filteredTeam = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return team;
+    return team.filter((person) => {
+      const personVisits = todayVisits.filter((v) => v.employeeId === person.id);
+      const done = personVisits.filter((v) => v.status === "completed").length;
+      const activeVisit = personVisits.find((v) =>
+        ["meeting", "reached", "traveling"].includes(v.status)
+      );
+      const loc = locations.find((l) => l.employeeId === person.id);
+      const rawState = activeVisit?.status || loc?.status;
+      const statusText =
+        rawState === "meeting"
+          ? "In meeting"
+          : rawState === "reached"
+            ? "Reached"
+            : rawState === "traveling"
+              ? "Traveling"
+              : personVisits.length > 0 && done === personVisits.length
+                ? "Completed"
+                : "Idle";
+      const val =
+        searchField === "email"
+          ? person.email
+          : searchField === "status"
+            ? statusText
+            : person.name;
+      return val.toLowerCase().includes(q);
+    });
+  }, [team, todayVisits, locations, search, searchField]);
+
+  const activePage = Math.min(page, Math.max(1, Math.ceil(filteredTeam.length / pageSize)));
+  const visibleTeam = filteredTeam.slice((activePage - 1) * pageSize, activePage * pageSize);
   const completedToday = todayVisits.filter((v) => v.status === "completed").length;
   const activeCount = team.filter((person) => {
     const hasLiveVisit = todayVisits.some(
@@ -163,10 +198,37 @@ export const ManagerTeam = () => {
           </div>
           <span className="status status-completed">Live</span>
         </div>
+        <div className="summary-list-controls">
+          <div className="summary-search">
+            <Search size={15} />
+            <input
+              aria-label="Search team"
+              placeholder="Search employee, email, or status"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+          <CustomDropdown
+            ariaLabel="Search by"
+            value={searchField}
+            options={[
+              { value: "employee", label: "Employee" },
+              { value: "email", label: "Email" },
+              { value: "status", label: "Status" },
+            ]}
+            onChange={(value) => {
+              setSearchField(value as "employee" | "email" | "status");
+              setPage(1);
+            }}
+          />
+        </div>
         <div className="team-list">
           {loading ? (
             <div className="schedule-empty">Loading team...</div>
-          ) : team.length === 0 ? (
+          ) : filteredTeam.length === 0 ? (
             <div className="schedule-empty">No employees found.</div>
           ) : (
             visibleTeam.map((person, index) => {
@@ -225,7 +287,7 @@ export const ManagerTeam = () => {
           )}
         </div>
         <Pagination
-          totalItems={team.length}
+          totalItems={filteredTeam.length}
           page={activePage}
           pageSize={pageSize}
           onPageChange={setPage}
@@ -429,10 +491,16 @@ export const ManagerSchedule = () => {
   const [purpose, setPurpose] = useState("Product follow-up");
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const activePage = Math.min(page, Math.max(1, Math.ceil(team.length / pageSize)));
-  const visibleTeam = team.slice((activePage - 1) * pageSize, activePage * pageSize);
+  const filteredTeam = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return team;
+    return team.filter((person) => `${person.name} ${person.email}`.toLowerCase().includes(q));
+  }, [team, search]);
+  const activePage = Math.min(page, Math.max(1, Math.ceil(filteredTeam.length / pageSize)));
+  const visibleTeam = filteredTeam.slice((activePage - 1) * pageSize, activePage * pageSize);
 
   const todayKey = getTodayKey();
   const todayVisits = visits.filter((v) => v.visitDate === todayKey);
@@ -494,12 +562,24 @@ export const ManagerSchedule = () => {
         </div>
       )}
       <section className="panel">
-        <div className="panel-header">
+        <div className="panel-header" style={{ flexWrap: "wrap", gap: 12 }}>
           <div>
             <h2>{formatLongDate()}</h2>
             <p>
-              {todayVisits.length} visits · {team.length} employees
+              {todayVisits.length} visits · {filteredTeam.length} employees
             </p>
+          </div>
+          <div className="manager-search">
+            <Search size={14} />
+            <input
+              aria-label="Search schedule"
+              placeholder="Search employee or email"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+            />
           </div>
         </div>
         <div className="table-wrap">
@@ -520,10 +600,10 @@ export const ManagerSchedule = () => {
                     Loading schedule...
                   </td>
                 </tr>
-              ) : team.length === 0 ? (
+              ) : filteredTeam.length === 0 ? (
                 <tr>
                   <td colSpan={5} style={{ textAlign: "center", color: "#71827b" }}>
-                    No employees in directory.
+                    No employees found.
                   </td>
                 </tr>
               ) : (
@@ -555,7 +635,7 @@ export const ManagerSchedule = () => {
           </table>
         </div>
         <Pagination
-          totalItems={team.length}
+          totalItems={filteredTeam.length}
           page={activePage}
           pageSize={pageSize}
           onPageChange={setPage}
@@ -681,10 +761,16 @@ export const ManagerSchedule = () => {
 export const ManagerReports = () => {
   const navigate = useNavigate();
   const { team, visits } = useManagerTeamData();
+  const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
-  const activePage = Math.min(page, Math.max(1, Math.ceil(team.length / pageSize)));
-  const visibleTeam = team.slice((activePage - 1) * pageSize, activePage * pageSize);
+  const filteredTeam = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return team;
+    return team.filter((emp) => `${emp.name} ${emp.email}`.toLowerCase().includes(q));
+  }, [team, search]);
+  const activePage = Math.min(page, Math.max(1, Math.ceil(filteredTeam.length / pageSize)));
+  const visibleTeam = filteredTeam.slice((activePage - 1) * pageSize, activePage * pageSize);
 
   const completedVisits = visits.filter((v) => v.status === "completed");
   const completionPct = visits.length ? Math.round((completedVisits.length / visits.length) * 100) : 0;
@@ -788,10 +874,22 @@ export const ManagerReports = () => {
         </section>
 
         <section className="panel">
-          <div className="panel-header">
+          <div className="panel-header" style={{ flexWrap: "wrap", gap: 10 }}>
             <div>
               <h2>By employee</h2>
               <p>Completion breakdown</p>
+            </div>
+            <div className="manager-search">
+              <Search size={14} />
+              <input
+                aria-label="Search employee reports"
+                placeholder="Search employee"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
+              />
             </div>
           </div>
           <div className="table-wrap">
@@ -804,7 +902,7 @@ export const ManagerReports = () => {
                 </tr>
               </thead>
               <tbody>
-                {team.length === 0 ? (
+                {filteredTeam.length === 0 ? (
                   <tr>
                     <td colSpan={3} style={{ textAlign: "center", color: "#71827b" }}>
                       No employee data.
@@ -856,7 +954,7 @@ export const ManagerReports = () => {
             </table>
           </div>
           <Pagination
-            totalItems={team.length}
+            totalItems={filteredTeam.length}
             page={activePage}
             pageSize={pageSize}
             onPageChange={setPage}

@@ -1,5 +1,12 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider, type Auth } from "firebase/auth";
+import {
+  browserLocalPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  type Auth,
+} from "firebase/auth";
 import {
   initializeFirestore,
   getFirestore,
@@ -43,7 +50,17 @@ const firebaseApp: FirebaseApp = getApps().length
       ...(FIREBASE_ENV.measurementId ? { measurementId: FIREBASE_ENV.measurementId } : {}),
     });
 
-export const firebaseAuth: Auth = getAuth(firebaseApp);
+function createAuth(): Auth {
+  try {
+    return initializeAuth(firebaseApp, {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+    });
+  } catch {
+    return getAuth(firebaseApp);
+  }
+}
+
+export const firebaseAuth: Auth = createAuth();
 
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
