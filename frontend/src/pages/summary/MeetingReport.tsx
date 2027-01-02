@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Download, FileText, Printer } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
 import { useVisitStore } from "../../store/visitStore";
-import type { VisitAttachment } from "../../types/visit.types";
+import { managerService } from "../../services/api/managerService";
+import type { VisitAttachment, VisitNote } from "../../types/visit.types";
 import { formatDisplayDate, formatDisplayTime } from "../../utils/dateUtils";
 
 const fileType = (file: string) =>
@@ -11,11 +12,42 @@ const fileType = (file: string) =>
 const displayValue = (value: string) => value?.trim() || "Not provided";
 
 const MeetingReport = () => {
-  const { noteId } = useParams();
+  const { noteId, employeeId } = useParams();
   const location = useLocation();
   const user = useAuthStore((state) => state.user);
-  const note = useVisitStore((state) => state.visitNotes.find((item) => item.id === noteId));
-  const autoPrint = Boolean((location.state as { autoPrint?: boolean } | null)?.autoPrint);
+  const storeNote = useVisitStore((state) => state.visitNotes.find((item) => item.id === noteId));
+  const routeState = location.state as {
+    note?: VisitNote;
+    employeeName?: string;
+    backTo?: string;
+    autoPrint?: boolean;
+  } | null;
+  const [fetchedNote, setFetchedNote] = useState<VisitNote | null>(null);
+  const [loadingNote, setLoadingNote] = useState(false);
+
+  const note = routeState?.note ?? storeNote ?? fetchedNote;
+  const autoPrint = Boolean(routeState?.autoPrint);
+  const backTo =
+    routeState?.backTo ||
+    (employeeId ? `/manager/reports/${employeeId}` : user?.role === "employee" ? "/summary" : "/manager/reports");
+  const backLabel = backTo.startsWith("/manager") ? "Back to reports" : "Back to summary";
+
+  useEffect(() => {
+    if (routeState?.note || storeNote || !noteId) return;
+    let active = true;
+    setLoadingNote(true);
+    void managerService
+      .getVisitNoteById(noteId)
+      .then((found) => {
+        if (active) setFetchedNote(found);
+      })
+      .finally(() => {
+        if (active) setLoadingNote(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [noteId, routeState?.note, storeNote]);
 
   const printReport = () => window.print();
 
@@ -27,13 +59,23 @@ const MeetingReport = () => {
     }
   }, [note, autoPrint]);
 
+  if (loadingNote && !note) {
+    return (
+      <div className="report-page">
+        <section className="panel empty-state">
+          <h3>Loading report...</h3>
+        </section>
+      </div>
+    );
+  }
+
   if (!note) {
     return (
       <div className="report-page">
         <section className="panel empty-state">
           <h3>Report not found</h3>
-          <Link className="button-primary" to="/summary">
-            Back to summary
+          <Link className="button-primary" to={backTo}>
+            {backLabel}
           </Link>
         </section>
       </div>
@@ -68,8 +110,8 @@ const MeetingReport = () => {
   return (
     <div className="report-page">
       <div className="report-toolbar">
-        <Link className="button-quiet" to="/summary">
-          Back to summary
+        <Link className="button-quiet" to={backTo}>
+          {backLabel}
         </Link>
         <div>
           <button
@@ -116,7 +158,7 @@ const MeetingReport = () => {
           <div className="report-table">
             <div>
               <b>Employee Name</b>
-              <span>{user?.name || "Field Executive"}</span>
+              <span>{routeState?.employeeName || user?.name || "Field Executive"}</span>
             </div>
             <div>
               <b>Client Name</b>

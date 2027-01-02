@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   onSnapshot,
   query,
@@ -85,6 +86,11 @@ export const managerService = {
   async listTeamVisitNotes(): Promise<VisitNote[]> {
     const snap = await getDocs(collection(firestore, "visitNotes"));
     return snap.docs.map((d) => read<VisitNote>(d));
+  },
+
+  async getVisitNoteById(noteId: string): Promise<VisitNote | null> {
+    const snap = await getDoc(doc(firestore, "visitNotes", noteId));
+    return snap.exists() ? read<VisitNote>(snap) : null;
   },
 
   async listTeamTasks(): Promise<EmployeeTask[]> {

@@ -28,6 +28,7 @@ import {
   ManagerTeam,
   ManagerVisits,
 } from "../pages/manager/ManagerPages";
+import ManagerEmployeeReports from "../pages/manager/ManagerEmployeeReports";
 import ManagerLocation from "../pages/manager/ManagerLocation";
 import {
   AdminAuditLogs,
@@ -86,6 +87,8 @@ const AppRoutes = () => {
             <Route path="/manager/visits" element={<ManagerVisits />} />
             <Route path="/manager/schedule" element={<ManagerSchedule />} />
             <Route path="/manager/reports" element={<ManagerReports />} />
+            <Route path="/manager/reports/:employeeId" element={<ManagerEmployeeReports />} />
+            <Route path="/manager/reports/:employeeId/:noteId" element={<MeetingReport />} />
           </Route>
         </Route>
 

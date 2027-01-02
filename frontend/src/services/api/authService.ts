@@ -143,10 +143,16 @@ export const authService = {
       });
     } catch (error) {
       const code = (error as { code?: string }).code ?? "";
-      if (code === "auth/operation-not-allowed") {
-        throw new Error(
-          "Email link sign-in is disabled in Firebase Console. Enable 'Email link (passwordless sign-in)' under Authentication > Sign-in method > Email/Password."
-        );
+      if (
+        code === "auth/operation-not-allowed" ||
+        code === "auth/quota-exceeded" ||
+        code === "auth/too-many-requests"
+      ) {
+        const err = new Error(
+          "Email link sign-in is currently under construction. Please use 'Continue with Google' to sign in."
+        ) as Error & { code?: string };
+        err.code = "auth/email-link-under-construction";
+        throw err;
       }
       throw error;
     }

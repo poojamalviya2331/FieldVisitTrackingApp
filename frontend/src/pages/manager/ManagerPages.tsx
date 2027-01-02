@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { PageHeader, StatCard, VisitStatus } from "../../components/ui";
+import { Pagination } from "../../components/Pagination";
 import { ValidationModal } from "../../components/ValidationModal";
 import { managerService, type LiveLocationRecord } from "../../services/api/managerService";
 import { downloadCsv } from "../../utils/csvExport";
@@ -95,6 +96,10 @@ function useManagerTeamData() {
 export const ManagerTeam = () => {
   const navigate = useNavigate();
   const { team, visits, locations, loading, syncError } = useManagerTeamData();
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
+  const activePage = Math.min(page, Math.max(1, Math.ceil(team.length / pageSize)));
+  const visibleTeam = team.slice((activePage - 1) * pageSize, activePage * pageSize);
   const todayKey = getTodayKey();
   const todayVisits = visits.filter((v) => v.visitDate === todayKey);
   const completedToday = todayVisits.filter((v) => v.status === "completed").length;
@@ -164,7 +169,7 @@ export const ManagerTeam = () => {
           ) : team.length === 0 ? (
             <div className="schedule-empty">No employees found.</div>
           ) : (
-            team.map((person, index) => {
+            visibleTeam.map((person, index) => {
               const personVisits = todayVisits.filter((v) => v.employeeId === person.id);
               const done = personVisits.filter((v) => v.status === "completed").length;
               const activeVisit = personVisits.find((v) =>
@@ -219,6 +224,14 @@ export const ManagerTeam = () => {
             })
           )}
         </div>
+        <Pagination
+          totalItems={team.length}
+          page={activePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          insidePanel
+        />
       </section>
     </div>
   );
@@ -229,6 +242,8 @@ export const ManagerVisits = () => {
   const [queryText, setQueryText] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [dateFilter, setDateFilter] = useState<string>("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const getEmpName = (visit: ScheduleClient) =>
     visit.employeeName || team.find((t) => t.id === visit.employeeId)?.name || "Employee";
@@ -246,6 +261,9 @@ export const ManagerVisits = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [visits, team, queryText, statusFilter, dateFilter]
   );
+
+  const activePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
+  const visibleVisits = filtered.slice((activePage - 1) * pageSize, activePage * pageSize);
 
   const exportCsv = () => {
     downloadCsv(
@@ -295,14 +313,20 @@ export const ManagerVisits = () => {
               <input
                 placeholder="Search client or employee"
                 value={queryText}
-                onChange={(e) => setQueryText(e.target.value)}
+                onChange={(e) => {
+                  setQueryText(e.target.value);
+                  setPage(1);
+                }}
               />
             </div>
             <input
               aria-label="Filter by date"
               type="date"
               value={dateFilter}
-              onChange={(e) => setDateFilter(e.target.value)}
+              onChange={(e) => {
+                setDateFilter(e.target.value);
+                setPage(1);
+              }}
               style={{
                 padding: "7px 10px",
                 border: "1px solid #dce5dc",
@@ -314,7 +338,10 @@ export const ManagerVisits = () => {
             <select
               aria-label="Filter by status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
               style={{
                 padding: "7px 10px",
                 border: "1px solid #dce5dc",
@@ -357,7 +384,7 @@ export const ManagerVisits = () => {
                   </td>
                 </tr>
               ) : (
-                filtered.map((visit) => (
+                visibleVisits.map((visit) => (
                   <tr key={visit.id}>
                     <td data-label="Date & time">
                       <strong>{formatDisplayDate(visit.visitDate)}</strong>
@@ -378,6 +405,14 @@ export const ManagerVisits = () => {
             </tbody>
           </table>
         </div>
+        <Pagination
+          totalItems={filtered.length}
+          page={activePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          insidePanel
+        />
       </section>
     </div>
   );
@@ -394,6 +429,10 @@ export const ManagerSchedule = () => {
   const [purpose, setPurpose] = useState("Product follow-up");
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const activePage = Math.min(page, Math.max(1, Math.ceil(team.length / pageSize)));
+  const visibleTeam = team.slice((activePage - 1) * pageSize, activePage * pageSize);
 
   const todayKey = getTodayKey();
   const todayVisits = visits.filter((v) => v.visitDate === todayKey);
@@ -488,7 +527,7 @@ export const ManagerSchedule = () => {
                   </td>
                 </tr>
               ) : (
-                team.map((person) => {
+                visibleTeam.map((person) => {
                   const empVisits = todayVisits.filter((v) => v.employeeId === person.id);
                   const morning = empVisits.filter((v) => v.plannedTime < "12:00").length;
                   const afternoon = empVisits.length - morning;
@@ -515,6 +554,14 @@ export const ManagerSchedule = () => {
             </tbody>
           </table>
         </div>
+        <Pagination
+          totalItems={team.length}
+          page={activePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          insidePanel
+        />
       </section>
 
       {modalOpen && (
@@ -632,7 +679,12 @@ export const ManagerSchedule = () => {
 };
 
 export const ManagerReports = () => {
+  const navigate = useNavigate();
   const { team, visits } = useManagerTeamData();
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
+  const activePage = Math.min(page, Math.max(1, Math.ceil(team.length / pageSize)));
+  const visibleTeam = team.slice((activePage - 1) * pageSize, activePage * pageSize);
 
   const completedVisits = visits.filter((v) => v.status === "completed");
   const completionPct = visits.length ? Math.round((completedVisits.length / visits.length) * 100) : 0;
@@ -759,7 +811,7 @@ export const ManagerReports = () => {
                     </td>
                   </tr>
                 ) : (
-                  team.map((emp) => {
+                  visibleTeam.map((emp) => {
                     const empAll = visits.filter((v) => v.employeeId === emp.id);
                     const empDone = empAll.filter((v) => v.status === "completed").length;
                     const pct = empAll.length ? Math.round((empDone / empAll.length) * 100) : 0;
@@ -769,7 +821,29 @@ export const ManagerReports = () => {
                           <strong>{emp.name}</strong>
                         </td>
                         <td data-label="Done">
-                          {empDone} / {empAll.length}
+                          {empDone > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/manager/reports/${emp.id}`)}
+                              title={`View ${emp.name}'s reports`}
+                              style={{
+                                border: 0,
+                                background: "transparent",
+                                padding: "2px 6px",
+                                marginLeft: "-6px",
+                                borderRadius: 6,
+                                color: "#4f772d",
+                                fontWeight: 800,
+                                textDecoration: "underline",
+                                cursor: "pointer",
+                              }}
+                            >
+                              {empDone}
+                            </button>
+                          ) : (
+                            <span>0</span>
+                          )}{" "}
+                          / {empAll.length}
                         </td>
                         <td data-label="Rate">
                           <span className="status status-completed">{pct}%</span>
@@ -781,6 +855,14 @@ export const ManagerReports = () => {
               </tbody>
             </table>
           </div>
+          <Pagination
+            totalItems={team.length}
+            page={activePage}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            insidePanel
+          />
         </section>
       </div>
     </div>

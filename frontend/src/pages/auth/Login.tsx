@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { CheckCircle2, LoaderCircle, MailCheck, Route } from "lucide-react";
+import { CheckCircle2, Construction, LoaderCircle, MailCheck, Route, X } from "lucide-react";
 import { isSignInWithEmailLink } from "firebase/auth";
 import { firebaseAuth } from "../../services/firebase";
+import { ValidationModal } from "../../components/ValidationModal";
 import { useAuthStore } from "../../store/authStore";
 import { getDefaultRouteForRole } from "../../constants/routes";
 
@@ -39,6 +40,7 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [underConstructionOpen, setUnderConstructionOpen] = useState(false);
   const [linkStatus, setLinkStatus] = useState<"idle" | "verifying" | "success">(() =>
     isSignInWithEmailLink(firebaseAuth, window.location.href) ? "verifying" : "idle"
   );
@@ -98,7 +100,17 @@ const Login = () => {
         navigate(getDefaultRouteForRole(user.role), { replace: true });
       }
     } catch (authError) {
-      setError(errorMessage(authError));
+      const code = (authError as { code?: string }).code;
+      if (
+        code === "auth/email-link-under-construction" ||
+        code === "auth/quota-exceeded" ||
+        code === "auth/too-many-requests" ||
+        code === "auth/operation-not-allowed"
+      ) {
+        setUnderConstructionOpen(true);
+      } else {
+        setError(errorMessage(authError));
+      }
     } finally {
       setGoogleLoading(false);
     }
@@ -119,7 +131,17 @@ const Login = () => {
       setSent(true);
       setMessage("Sign-in link sent. Open it from this email to continue to your dashboard.");
     } catch (authError) {
-      setError(errorMessage(authError));
+      const code = (authError as { code?: string }).code;
+      if (
+        code === "auth/email-link-under-construction" ||
+        code === "auth/quota-exceeded" ||
+        code === "auth/too-many-requests" ||
+        code === "auth/operation-not-allowed"
+      ) {
+        setUnderConstructionOpen(true);
+      } else {
+        setError(errorMessage(authError));
+      }
     } finally {
       setLoading(false);
     }
@@ -250,11 +272,61 @@ const Login = () => {
                 Use another email
               </button>
             )}
-            {error && <p className="auth-feedback error">{error}</p>}
-            {message && <p className="auth-feedback success">{message}</p>}
           </form>
         </div>
       </div>
+      {(error || (linkStatus === "idle" && message)) && (
+        <ValidationModal
+          messages={[error || message]}
+          onClose={() => {
+            setError("");
+            setMessage("");
+          }}
+        />
+      )}
+      {underConstructionOpen && (
+        <div
+          className="validation-overlay"
+          role="presentation"
+          onClick={() => setUnderConstructionOpen(false)}
+        >
+          <section
+            className="validation-modal"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="email-link-under-construction-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header>
+              <h2 id="email-link-under-construction-title">
+                Under Construction <Construction size={22} />
+              </h2>
+              <button
+                type="button"
+                onClick={() => setUnderConstructionOpen(false)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </header>
+            <div className="validation-message-list">
+              <p>
+                Email sign-in link is currently under construction. Please use{" "}
+                <strong>Continue with Google</strong> to sign in.
+              </p>
+            </div>
+            <footer>
+              <button
+                type="button"
+                className="button-primary"
+                onClick={() => setUnderConstructionOpen(false)}
+              >
+                OK
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
     </div>
   );
 };

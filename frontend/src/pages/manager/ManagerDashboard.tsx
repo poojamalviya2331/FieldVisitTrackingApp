@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { PageHeader, StatCard, VisitStatus } from "../../components/ui";
+import { Pagination } from "../../components/Pagination";
 import { useAuthStore } from "../../store/authStore";
 import { managerService, type LiveLocationRecord } from "../../services/api/managerService";
 import { formatDisplayTime, getInitials, getTodayKey } from "../../utils/dateUtils";
@@ -34,6 +35,10 @@ const ManagerDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [syncError, setSyncError] = useState("");
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [teamPage, setTeamPage] = useState(1);
+  const [teamPageSize, setTeamPageSize] = useState(5);
+  const [visitsPage, setVisitsPage] = useState(1);
+  const [visitsPageSize, setVisitsPageSize] = useState(5);
 
   useEffect(() => {
     let active = true;
@@ -97,13 +102,21 @@ const ManagerDashboard = () => {
   }).length;
 
   // Show active/in-progress visits first, then scheduled, then completed so manager sees every live status change.
-  const liveTodayVisits = [...todayVisits]
-    .sort((a, b) => {
-      const pDiff = (STATUS_PRIORITY[a.status] ?? 5) - (STATUS_PRIORITY[b.status] ?? 5);
-      if (pDiff !== 0) return pDiff;
-      return (a.plannedTime || "").localeCompare(b.plannedTime || "");
-    })
-    .slice(0, 8);
+  const liveTodayVisits = [...todayVisits].sort((a, b) => {
+    const pDiff = (STATUS_PRIORITY[a.status] ?? 5) - (STATUS_PRIORITY[b.status] ?? 5);
+    if (pDiff !== 0) return pDiff;
+    return (a.plannedTime || "").localeCompare(b.plannedTime || "");
+  });
+  const activeTeamPage = Math.min(teamPage, Math.max(1, Math.ceil(team.length / teamPageSize)));
+  const visibleTeam = team.slice((activeTeamPage - 1) * teamPageSize, activeTeamPage * teamPageSize);
+  const activeVisitsPage = Math.min(
+    visitsPage,
+    Math.max(1, Math.ceil(liveTodayVisits.length / visitsPageSize))
+  );
+  const visibleTodayVisits = liveTodayVisits.slice(
+    (activeVisitsPage - 1) * visitsPageSize,
+    activeVisitsPage * visitsPageSize
+  );
 
   const firstName = user?.name?.trim().split(/\s+/)[0] || "Manager";
   const hour = new Date().getHours();
@@ -173,9 +186,6 @@ const ManagerDashboard = () => {
               <h2>Team status</h2>
               <p>Live updates from employee actions</p>
             </div>
-            <Link className="panel-link" to="/manager/team">
-              All team
-            </Link>
           </div>
           <div className="team-list">
             {loading ? (
@@ -183,7 +193,7 @@ const ManagerDashboard = () => {
             ) : team.length === 0 ? (
               <div className="schedule-empty">No employees found.</div>
             ) : (
-              team.slice(0, 6).map((person, index) => {
+              visibleTeam.map((person, index) => {
                 const personVisits = todayVisits.filter((v) => v.employeeId === person.id);
                 const doneCount = personVisits.filter((v) => v.status === "completed").length;
                 const activeVisit = personVisits.find((v) =>
@@ -237,6 +247,14 @@ const ManagerDashboard = () => {
               })
             )}
           </div>
+          <Pagination
+            totalItems={team.length}
+            page={activeTeamPage}
+            pageSize={teamPageSize}
+            onPageChange={setTeamPage}
+            onPageSizeChange={setTeamPageSize}
+            insidePanel
+          />
         </section>
 
         <section className="panel">
@@ -247,15 +265,12 @@ const ManagerDashboard = () => {
                 {completedToday} completed · {remainingToday} remaining
               </p>
             </div>
-            <Link className="panel-link" to="/manager/visits">
-              All visits
-            </Link>
           </div>
           <div className="visit-list">
-            {liveTodayVisits.length === 0 ? (
+            {visibleTodayVisits.length === 0 ? (
               <div className="schedule-empty">No visits scheduled for today.</div>
             ) : (
-              liveTodayVisits.map((visit) => {
+              visibleTodayVisits.map((visit) => {
                 const empName =
                   visit.employeeName ||
                   team.find((t) => t.id === visit.employeeId)?.name ||
@@ -280,6 +295,14 @@ const ManagerDashboard = () => {
               })
             )}
           </div>
+          <Pagination
+            totalItems={liveTodayVisits.length}
+            page={activeVisitsPage}
+            pageSize={visitsPageSize}
+            onPageChange={setVisitsPage}
+            onPageSizeChange={setVisitsPageSize}
+            insidePanel
+          />
         </section>
       </div>
     </div>
