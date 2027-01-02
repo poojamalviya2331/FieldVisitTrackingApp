@@ -24,6 +24,7 @@ export const Pagination = ({
   if (totalItems === 0) return null;
   const pageCount = Math.max(1, Math.ceil(totalItems / pageSize));
   const activePage = Math.min(page, pageCount);
+  const pages = Array.from({ length: pageCount }, (_, i) => i + 1);
 
   return (
     <div
@@ -51,9 +52,16 @@ export const Pagination = ({
         >
           <ChevronLeft size={16} />
         </button>
-        <button type="button" className="active">
-          {activePage}
-        </button>
+        {pages.map((pageNum) => (
+          <button
+            key={pageNum}
+            type="button"
+            className={pageNum === activePage ? "active" : undefined}
+            onClick={() => onPageChange(pageNum)}
+          >
+            {pageNum}
+          </button>
+        ))}
         <button
           type="button"
           disabled={activePage === pageCount}

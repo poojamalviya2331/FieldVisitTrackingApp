@@ -275,9 +275,16 @@ const TaskPagination = ({
       >
         <ChevronLeft size={16} />
       </button>
-      <button type="button" className="active">
-        {page}
-      </button>
+      {Array.from({ length: pageCount }, (_, i) => i + 1).map((pageNum) => (
+        <button
+          key={pageNum}
+          type="button"
+          className={pageNum === page ? "active" : undefined}
+          onClick={() => onPageChange(pageNum)}
+        >
+          {pageNum}
+        </button>
+      ))}
       <button
         type="button"
         disabled={page === pageCount}
