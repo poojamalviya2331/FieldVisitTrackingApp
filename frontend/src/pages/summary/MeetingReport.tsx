@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { Download, FileText, Printer } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
@@ -49,7 +50,16 @@ const MeetingReport = () => {
     };
   }, [noteId, routeState?.note, storeNote]);
 
-  const printReport = () => window.print();
+  const printReport = () => {
+    const androidBridge = (
+      window as Window & { AndroidBridge?: { printPage?: (jobName: string) => void } }
+    ).AndroidBridge;
+    if (Capacitor.isNativePlatform() && androidBridge?.printPage) {
+      androidBridge.printPage(`FieldFlow-Report-${note?.id || "report"}`);
+      return;
+    }
+    window.print();
+  };
 
   // Fix: call useEffect unconditionally before any early return (rules-of-hooks).
   useEffect(() => {
